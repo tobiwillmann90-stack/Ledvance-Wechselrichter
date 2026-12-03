@@ -59,7 +59,11 @@ Einschalten unter Integration → Konfigurieren → **Speichersteuerung erlauben
 So funktioniert es im Wechselrichter:
 
 - **Laden** nutzt den Fernsteuerbefehl „Zwangsladen“ (43135/43136) mit Zeitablauf (43282 = 5 min). Home Assistant erneuert ihn jede Minute. Fällt Home Assistant oder die Verbindung aus, kehrt der Wechselrichter spätestens nach 5 Minuten von selbst zum Normalbetrieb zurück.
-- **Sperren** setzt die Entladeleistungsgrenze (43131) auf 0. Beim Freigeben wird der vorherige Wert zurückgeschrieben. Die Sperre bleibt über Neustarts bestehen.
+- **Sperren** setzt die Entlade-SOC (43011, „Überentladungs-SOC“) auf den aktuellen Ladestand. Der Akku hält dann sofort.
+  - Lädt PV nach, wird die Grenze in 5-%-Schritten nachgezogen. Das Register liegt im EEPROM und wird deshalb nicht bei jedem Prozent geschrieben.
+  - Beim Freigeben wird der vorherige Wert zurückgeschrieben (z. B. 10 %). Der Wechselrichter entlädt danach erst wieder oberhalb von Entlade-SOC + „Überentladungs-Hysterese“. Empfehlung: Hysterese in der App auf 5 % stellen.
+  - Die Sperre bleibt über Neustarts bestehen.
+  - Am LHT-HV-10K F2 getestet: Die Entladeleistungsgrenze (43131) wirkt nicht, die Entlade-SOC wirkt sofort.
 - Schaltet man die Speichersteuerung aus, werden Sperre und Laden zurückgenommen.
 - Die betroffenen Einstellungen des Wechselrichters sind als Diagnose-Sensoren sichtbar („WR …“).
 
