@@ -57,9 +57,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         from .dashboard import FILE, async_register_dashboard, async_remove_dashboard, write_dashboard
 
         wp = o.get(CONF_WP_ENTITY) or ""
+        ids = _entity_ids(hass, entry)
         try:
             fname = await hass.async_add_executor_job(write_dashboard, hass, {
-                WP_PLATZHALTER: wp or None, TUERME_PLATZHALTER: str(int(o.get(CONF_TUERME, DEFAULT_TUERME)))})
+                WP_PLATZHALTER: wp or None, TUERME_PLATZHALTER: str(int(o.get(CONF_TUERME, DEFAULT_TUERME)))}, ids)
         except Exception:  # noqa: BLE001
             _LOGGER.warning("Dashboard nicht erzeugt – nutze die mitgelieferte Fassung", exc_info=True)
             fname = FILE
@@ -67,6 +68,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             entry.async_on_unload(lambda: async_remove_dashboard(hass))
     entry.async_on_unload(entry.add_update_listener(_reload))
     return True
+
+
+def _entity_ids(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, str]:
+    """Standard-ID aus dem Dashboard (sensor.energie_…) → tatsächliche Entitäts-ID im Register."""
+    from homeassistant.helpers import entity_registry as er
+    from homeassistant.util import slugify
+
+    from .sensor import SENSOREN
+
+    reg = er.async_get(hass)
+    ids = {}
+    for s in SENSOREN:
+        ist = reg.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{s.key}")
+        if ist:
+            ids[f"sensor.{slugify('Energie ' + s.name)}"] = ist
+    return ids
 
 
 async def _reload(hass: HomeAssistant, entry: ConfigEntry) -> None:

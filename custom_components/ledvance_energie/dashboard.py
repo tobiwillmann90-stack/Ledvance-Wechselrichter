@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 import logging
 import os
+import re
 
 from homeassistant.components import frontend, persistent_notification
 from homeassistant.components.lovelace import dashboard as ll_dashboard
@@ -21,10 +22,12 @@ GEN_NAME = "ledvance_energie.dashboard.yaml"
 CARD = "ledvance-energie-card.js"
 
 
-def write_dashboard(hass: HomeAssistant, ersatz: dict[str, str | None]) -> str:
+def write_dashboard(hass: HomeAssistant, ersatz: dict[str, str | None], ids: dict[str, str] | None = None) -> str:
     """Mitgeliefertes Dashboard mit Platzhaltern (z. B. Wärmepumpen-Entität) nach .storage schreiben (blockierend)."""
     with open(FILE, encoding="utf-8") as fh:
         text = fh.read()
+    if ids:  # tatsächliche Entitäts-IDs einsetzen (HA kann Bereich/Gerät voranstellen, Nutzer kann umbenennen)
+        text = re.sub(r"sensor\.energie_[a-z0-9_]+", lambda m: ids.get(m.group(0), m.group(0)), text)
     for k, v in ersatz.items():
         if v is None:  # Zeilen mit diesem Platzhalter ganz weglassen (z. B. keine Wärmepumpe)
             text = "\n".join(z for z in text.split("\n") if k not in z)

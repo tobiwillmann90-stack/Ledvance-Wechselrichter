@@ -14,6 +14,18 @@ views:
               columns: full
             tuerme: __LEDVANCE_TUERME__
             wp: sensor.ledvance_wp_platzhalter
+            pv: sensor.energie_pv_leistung
+            haus: sensor.energie_hausverbrauch
+            netz: sensor.energie_netzleistung
+            akku: sensor.energie_akkuleistung
+            soc: sensor.energie_akku_ladezustand
+            restzeit: sensor.energie_akku_restzeit
+            pv_heute: sensor.energie_pv_heute
+            verbrauch_heute: sensor.energie_verbrauch_heute
+            bezug_heute: sensor.energie_netzbezug_heute
+            einsp_heute: sensor.energie_einspeisung_heute
+            autarkie_heute: sensor.energie_autarkie_heute
+            eigen_heute: sensor.energie_eigenverbrauch_heute
           - type: history-graph
             title: Leistung heute
             hours_to_show: 24
