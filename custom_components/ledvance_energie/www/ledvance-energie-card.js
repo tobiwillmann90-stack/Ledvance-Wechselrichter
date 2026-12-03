@@ -6,7 +6,8 @@ const LE_DEFAULTS = {
   netz: "sensor.energie_netzleistung",           // + Bezug, − Einspeisung
   akku: "sensor.energie_akkuleistung",           // + Laden, − Entladen
   soc: "sensor.energie_akku_ladezustand",
-  aktiv: "sensor.energie_akku_aktive_turme",       // aktive Türme (inaktive werden ausgegraut)
+  aktiv: "sensor.energie_akku_aktive_turme",
+  sperre: "switch.energie_speicher_gesperrt",       // Speicher gesperrt (entlädt nicht)       // aktive Türme (inaktive werden ausgegraut)
   restzeit: "sensor.energie_akku_restzeit",
   wp: null,                                      // Leistung der Wärmepumpe (optional)
   wp_cop: null,
@@ -205,7 +206,9 @@ class LedvanceEnergieCard extends HTMLElement {
     const ak = this._num(c.aktiv);
     const aktiv = ak === null ? n : Math.max(0, Math.min(n, Math.round(ak)));
     this.shadowRoot.querySelectorAll(".turm").forEach((t, i) => t.classList.toggle("aus", i >= aktiv));
-    this._setText("aktiv", aktiv < n ? `${aktiv} von ${n} aktiv` : "");
+    const sp = c.sperre && this._hass.states[c.sperre];
+    const gesperrt = !!sp && sp.state === "on";
+    this._setText("aktiv", [aktiv < n ? `${aktiv} von ${n} aktiv` : "", gesperrt ? "🔒 gesperrt" : ""].filter(Boolean).join(" · "));
     // Türme: gemeinsamer Ladezustand
     const h = soc === null ? 0 : Math.max(0, Math.min(100, soc)) / 100 * 58;
     this.shadowRoot.querySelectorAll(".fuell").forEach((r) => {

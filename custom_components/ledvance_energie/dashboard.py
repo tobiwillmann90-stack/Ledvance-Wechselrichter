@@ -27,7 +27,7 @@ def write_dashboard(hass: HomeAssistant, ersatz: dict[str, str | None], ids: dic
     with open(FILE, encoding="utf-8") as fh:
         text = fh.read()
     if ids:  # tatsächliche Entitäts-IDs einsetzen (HA kann Bereich/Gerät voranstellen, Nutzer kann umbenennen)
-        text = re.sub(r"sensor\.energie_[a-z0-9_]+", lambda m: ids.get(m.group(0), m.group(0)), text)
+        text = re.sub(r"(?:sensor|switch|number|time|button)\.energie_[a-z0-9_]+", lambda m: ids.get(m.group(0), m.group(0)), text)
     for k, v in ersatz.items():
         if v is None:  # Zeilen mit diesem Platzhalter ganz weglassen (z. B. keine Wärmepumpe)
             text = "\n".join(z for z in text.split("\n") if k not in z)

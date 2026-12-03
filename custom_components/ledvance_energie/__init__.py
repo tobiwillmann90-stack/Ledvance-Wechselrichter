@@ -15,11 +15,11 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
 from .config_flow import client_from_config
-from .const import CONF_DASHBOARD, CONF_TUERME, CONF_WP_ENTITY, DEFAULT_TUERME, DOMAIN, STATIC_URL
+from .const import STEUER_ENTITAETEN, CONF_DASHBOARD, CONF_TUERME, CONF_WP_ENTITY, DEFAULT_TUERME, DOMAIN, STATIC_URL
 from .coordinator import LedvanceCoordinator
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.SWITCH, Platform.NUMBER, Platform.TIME, Platform.BUTTON]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 WP_PLATZHALTER = "sensor.ledvance_wp_platzhalter"
 TUERME_PLATZHALTER = "__LEDVANCE_TUERME__"
@@ -83,6 +83,10 @@ def _entity_ids(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, str]:
         ist = reg.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{s.key}")
         if ist:
             ids[f"sensor.{slugify('Energie ' + s.name)}"] = ist
+    for key, (plattform, name) in STEUER_ENTITAETEN.items():
+        ist = reg.async_get_entity_id(plattform, DOMAIN, f"{entry.entry_id}_{key}")
+        if ist:
+            ids[f"{plattform}.{slugify('Energie ' + name)}"] = ist
     return ids
 
 
@@ -94,6 +98,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if ok:
         coord: LedvanceCoordinator = hass.data[DOMAIN].pop(entry.entry_id)
+        await coord.steuerung.stopp(coord.client)
         await coord.async_speichere()
         await coord.client.close()
     return ok

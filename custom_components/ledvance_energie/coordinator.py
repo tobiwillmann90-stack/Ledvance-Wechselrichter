@@ -16,13 +16,21 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    AKTIV_FENSTER, CONF_AKTIV, TURM_STROM, CONF_KAPAZITAET, CONF_MIN_SOC, CONF_TUERME, CONF_WP_ENTITY, DEFAULT_KAPAZITAET, DEFAULT_MIN_SOC, DEFAULT_TUERME,
+    AKTIV_FENSTER, CONF_AKTIV, CONF_STEUERUNG, TURM_STROM, CONF_KAPAZITAET, CONF_MIN_SOC, CONF_TUERME, CONF_WP_ENTITY, DEFAULT_KAPAZITAET, DEFAULT_MIN_SOC, DEFAULT_TUERME,
     DOMAIN, SCAN_SEKUNDEN,
 )
 from .modbus import ModbusError, SolisModbus
+from .steuerung import HALTE_BLOECKE, Speichersteuerung
 from .registers import BLOECKE, KENNUNG, OPTIONAL, dekodiere, status_text
 
 _LOGGER = logging.getLogger(__name__)
+
+# Mitgelesene Einstellungen des Wechselrichters (Holding-Register) → (Adresse, Faktor)
+HALTE_WERTE = {
+    "rc_modus": (43135, 1), "rc_ladeleistung": (43136, 10), "rc_timeout": (43282, 1),
+    "ladegrenze_leistung": (43130, 10), "entladegrenze_leistung": (43131, 10),
+    "max_lade_soc": (43010, 1), "entlade_soc_wr": (43011, 1),
+}
 
 # Zähler für das Energie-Dashboard: Schlüssel → (heute, gestern, Gesamtregister in ganzen kWh)
 ZAEHLER = {
@@ -71,6 +79,8 @@ class LedvanceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.zaehler: dict[str, dict[str, float]] = {}
         self._ohne: set[int] = set()            # optionale Blöcke, die der WR nicht kennt
         self._grenzen: deque[tuple[float, float]] = deque()  # (Zeit, Stromgrenze) für die Turmerkennung
+        self.steuerung = Speichersteuerung()
+        self._halte_zeit = -1e9
 
     @property
     def opt(self) -> dict[str, Any]:
@@ -84,12 +94,23 @@ class LedvanceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def tuerme(self) -> int:
         return int(self.opt.get(CONF_TUERME, DEFAULT_TUERME))
 
+    @property
+    def steuerung_an(self) -> bool:
+        return bool(self.opt.get(CONF_STEUERUNG, False))
+
+    def _speicherdaten(self) -> dict[str, Any]:
+        return {"zaehler": self.zaehler, "steuerung": self.steuerung.als_dict()}
+
     async def async_lade(self) -> None:
         gespeichert = await self._store.async_load() or {}
         self.zaehler = gespeichert.get("zaehler", {})
+        self.steuerung.laden(gespeichert.get("steuerung"))
 
     async def async_speichere(self) -> None:
-        await self._store.async_save({"zaehler": self.zaehler})
+        await self._store.async_save(self._speicherdaten())
+
+    def speichern_spaeter(self) -> None:
+        self._store.async_delay_save(self._speicherdaten, 5)
 
     async def _async_update_data(self) -> dict[str, Any]:
         regs: dict[int, int] = {}
@@ -112,9 +133,35 @@ class LedvanceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if "Fehlercode" in str(err):
                     self._ohne.add(start)
                     _LOGGER.info("Register %s+%s werden nicht unterstützt (%s)", start, n, err)
+        jetzt_mono = time.monotonic()
+        if jetzt_mono - self._halte_zeit >= 60:  # Einstellungen des WR mitlesen (nur Anzeige)
+            self._halte_zeit = jetzt_mono
+            for start, n in HALTE_BLOECKE:
+                if start in self._ohne:
+                    continue
+                try:
+                    for i, v in enumerate(await self.client.read_holding(start, n)):
+                        self.steuerung.halte[start + i] = v
+                except ModbusError as err:
+                    if "Fehlercode" in str(err):
+                        self._ohne.add(start)
         d = dekodiere(regs)
         d.update(self.kennung)
         self._ableiten(d)
+        st = self.steuerung
+        if self.steuerung_an:
+            if await st.tick(self.client, dt_util.now(), jetzt_mono, d):
+                self.speichern_spaeter()
+        elif st.schreibt:
+            try:
+                await st.aus(self.client)
+            except ModbusError as err:
+                _LOGGER.warning("Steuerung ausgeschaltet, Rücknahme fehlgeschlagen: %s", err)
+            self.speichern_spaeter()
+        d["ladeplan"] = st.status_text() if self.steuerung_an else "Steuerung aus"
+        h = st.halte
+        for key, (addr, faktor) in HALTE_WERTE.items():
+            d[key] = h[addr] * faktor if addr in h else None
         return d
 
     # ------------------------------------------------------------------ abgeleitete Werte
@@ -212,4 +259,4 @@ class LedvanceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 geaendert = True
             d[f"{key}_gesamt"] = neu["stand"]
         if geaendert:
-            self._store.async_delay_save(lambda: {"zaehler": self.zaehler}, 60)
+            self._store.async_delay_save(self._speicherdaten, 60)

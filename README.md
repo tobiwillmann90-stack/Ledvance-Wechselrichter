@@ -20,7 +20,8 @@ Eigene Home-Assistant-Integration für den Hybrid-Wechselrichter **LEDVANCE LHT-
 - **Zähler für das Home-Assistant-Energie-Dashboard**: PV-Erzeugung, Netzbezug, Einspeisung, Akku geladen und entladen sowie Verbrauch.
   - Sie werden mit 0,1 kWh Auflösung aus den Tageswerten des Wechselrichters fortgeschrieben, nicht nur in ganzen kWh.
   - Sie laufen nie rückwärts und überstehen Neustarts.
-- Nur lesend: Die Integration schreibt nichts in den Wechselrichter.
+- **Speicher steuern** (optional, standardmäßig aus): Speicher sperren und gezielt günstigen Strom aus dem Netz einkaufen. Details im Abschnitt unten.
+- Ohne eingeschaltete Speichersteuerung schreibt die Integration nichts in den Wechselrichter.
 
 ## Installation
 
@@ -44,6 +45,23 @@ Auf dem RS485-Bus darf immer nur **ein** Master fragen. Wenn beide Integrationen
 | Entladegrenze | 10 % | wie am Wechselrichter eingestellt; für „nutzbar“ und Restzeit |
 | Wärmepumpe | `sensor.wp_leistung_elektrisch`, falls vorhanden | Leistungssensor (W oder kW) |
 | Dashboard | an | Dashboard „PV-Anlage“ in der Seitenleiste |
+
+## Speicher steuern (Strom einkaufen)
+
+Einschalten unter Integration → Konfigurieren → **Speichersteuerung erlauben**. Danach stehen oben im Dashboard „PV-Anlage“:
+
+- **Speicher gesperrt**: Der Akku entlädt nicht. PV-Überschuss lädt ihn weiter. Antippen sperrt oder gibt frei.
+- **Strom einkaufen**: Menge in kWh, Zeitfenster von–bis und Ladeleistung eintragen, dann **Laden planen** antippen.
+  - Im Zeitfenster lädt der Wechselrichter mit der eingestellten Leistung, bis die Menge erreicht oder das Fenster vorbei ist.
+  - Liegt das Fenster heute schon zurück, gilt es für morgen. Fenster über Mitternacht (z. B. 22:00–05:00) gehen auch.
+  - Nach dem Laden wird der Speicher **automatisch gesperrt**, damit die gekaufte Energie erhalten bleibt, bis man ihn freigibt.
+
+So funktioniert es im Wechselrichter:
+
+- **Laden** nutzt den Fernsteuerbefehl „Zwangsladen“ (43135/43136) mit Zeitablauf (43282 = 5 min). Home Assistant erneuert ihn jede Minute. Fällt Home Assistant oder die Verbindung aus, kehrt der Wechselrichter spätestens nach 5 Minuten von selbst zum Normalbetrieb zurück.
+- **Sperren** setzt die Entladeleistungsgrenze (43131) auf 0. Beim Freigeben wird der vorherige Wert zurückgeschrieben. Die Sperre bleibt über Neustarts bestehen.
+- Schaltet man die Speichersteuerung aus, werden Sperre und Laden zurückgenommen.
+- Die betroffenen Einstellungen des Wechselrichters sind als Diagnose-Sensoren sichtbar („WR …“).
 
 ## Zu- und abgeschaltete Türme
 

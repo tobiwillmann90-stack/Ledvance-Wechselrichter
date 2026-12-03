@@ -19,6 +19,14 @@ M, TI = SC.MEASUREMENT, SC.TOTAL_INCREASING
 DIAG = EntityCategory.DIAGNOSTIC
 
 
+def geraet(c: LedvanceCoordinator) -> DeviceInfo:
+    k = c.kennung
+    return DeviceInfo(
+        identifiers={(DOMAIN, c.entry.entry_id)}, name="LEDVANCE Wechselrichter", manufacturer="LEDVANCE",
+        model="LHT-HV F2 (baugleich Solis S6-EH3P)",
+        sw_version=f"DSP {k.get('dsp', '?')} / HMI {k.get('hmi', '?')}" if k else None)
+
+
 @dataclass(frozen=True)
 class S:
     key: str
@@ -88,6 +96,15 @@ SENSOREN = [
     S("status", "Wechselrichter Statuscode", None, None, None, "mdi:numeric", cat=DIAG),
     S("alarm", "Wechselrichter Alarmcode", None, None, None, "mdi:alert-outline", cat=DIAG),
     # Energie heute
+    # Speichersteuerung
+    S("ladeplan", "Ladeplan", None, None, None, "mdi:battery-clock"),
+    S("rc_modus", "WR Fernsteuerung Modus", None, None, None, "mdi:remote", cat=DIAG),
+    S("rc_ladeleistung", "WR Zwangsladeleistung", "W", DC.POWER, None, "mdi:battery-charging", cat=DIAG),
+    S("rc_timeout", "WR Fernsteuerung Zeitablauf", "min", None, None, "mdi:timer-outline", cat=DIAG),
+    S("ladegrenze_leistung", "WR Ladeleistungsgrenze", "W", DC.POWER, None, "mdi:battery-arrow-up", cat=DIAG),
+    S("entladegrenze_leistung", "WR Entladeleistungsgrenze", "W", DC.POWER, None, "mdi:battery-arrow-down", cat=DIAG),
+    S("max_lade_soc", "WR max. Lade-SOC", "%", None, None, "mdi:battery-high", cat=DIAG),
+    S("entlade_soc_wr", "WR Entladegrenze SOC", "%", None, None, "mdi:battery-low", cat=DIAG),
     S("pv_heute", "PV heute", "kWh", DC.ENERGY, SC.TOTAL, "mdi:solar-power", 1),
     S("verbrauch_heute", "Verbrauch heute", "kWh", DC.ENERGY, SC.TOTAL, "mdi:home-lightning-bolt", 1),
     S("bezug_heute", "Netzbezug heute", "kWh", DC.ENERGY, SC.TOTAL, "mdi:transmission-tower-import", 1),
@@ -129,11 +146,7 @@ class LedvanceSensor(CoordinatorEntity[LedvanceCoordinator], SensorEntity):
         self._attr_icon = s.icon
         self._attr_suggested_display_precision = s.prec
         self._attr_entity_category = s.cat
-        k = c.kennung
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, c.entry.entry_id)}, name="LEDVANCE Wechselrichter", manufacturer="LEDVANCE",
-            model="LHT-HV F2 (baugleich Solis S6-EH3P)",
-            sw_version=f"DSP {k.get('dsp', '?')} / HMI {k.get('hmi', '?')}" if k else None)
+        self._attr_device_info = geraet(c)
 
     @property
     def native_value(self):
@@ -143,6 +156,10 @@ class LedvanceSensor(CoordinatorEntity[LedvanceCoordinator], SensorEntity):
 
     @property
     def extra_state_attributes(self):
+        if self.s.key == "ladeplan":
+            st = self.coordinator.steuerung
+            return {**(st.plan or {}), "gesperrt": st.gesperrt, "sperre_am_wr": st.sperre_aktiv,
+                    "fehler": st.fehler, "steuerung": self.coordinator.steuerung_an}
         if self.s.key == "akku_restzeit" and self.coordinator.data:
             return {"art": self.coordinator.data.get("akku_restzeit_art")}
         if self.s.key == "netz":

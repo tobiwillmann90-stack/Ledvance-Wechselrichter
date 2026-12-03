@@ -7,6 +7,55 @@ views:
     max_columns: 3
     sections:
       - type: grid
+        column_span: 3
+        cards:
+          - type: tile
+            entity: switch.energie_speicher_gesperrt
+            name: Speicher gesperrt
+            tap_action:
+              action: toggle
+            icon_tap_action:
+              action: toggle
+            grid_options:
+              columns: 4
+          - type: tile
+            entity: sensor.energie_ladeplan
+            name: Laden aus dem Netz
+            grid_options:
+              columns: 8
+          - type: entities
+            title: Strom einkaufen
+            state_color: true
+            grid_options:
+              columns: full
+            entities:
+              - entity: number.energie_laden_menge
+                name: Wie viel (kWh)
+              - entity: time.energie_laden_von
+                name: Von
+              - entity: time.energie_laden_bis
+                name: Bis
+              - entity: number.energie_laden_leistung
+                name: Ladeleistung
+              - type: buttons
+                entities:
+                  - entity: button.energie_laden_planen
+                    name: Laden planen
+                    icon: mdi:calendar-check
+                    tap_action:
+                      action: perform-action
+                      perform_action: button.press
+                      target:
+                        entity_id: button.energie_laden_planen
+                  - entity: button.energie_ladeplan_abbrechen
+                    name: Abbrechen
+                    icon: mdi:calendar-remove
+                    tap_action:
+                      action: perform-action
+                      perform_action: button.press
+                      target:
+                        entity_id: button.energie_ladeplan_abbrechen
+      - type: grid
         column_span: 2
         cards:
           - type: custom:ledvance-energie-card
@@ -20,6 +69,7 @@ views:
             akku: sensor.energie_akkuleistung
             soc: sensor.energie_akku_ladezustand
             aktiv: sensor.energie_akku_aktive_turme
+            sperre: switch.energie_speicher_gesperrt
             restzeit: sensor.energie_akku_restzeit
             pv_heute: sensor.energie_pv_heute
             verbrauch_heute: sensor.energie_verbrauch_heute

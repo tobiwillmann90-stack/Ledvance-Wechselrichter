@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 
 from .const import (
-    CONF_AKTIV, CONF_BAUDRATE, CONF_DASHBOARD, CONF_DEVICE, CONF_KAPAZITAET, CONF_MIN_SOC, CONF_PROTOCOL, CONF_SLAVE, CONF_TUERME,
+    CONF_AKTIV, CONF_STEUERUNG, CONF_BAUDRATE, CONF_DASHBOARD, CONF_DEVICE, CONF_KAPAZITAET, CONF_MIN_SOC, CONF_PROTOCOL, CONF_SLAVE, CONF_TUERME,
     CONF_WP_ENTITY, DEFAULT_KAPAZITAET, DEFAULT_MIN_SOC, DEFAULT_PORT, DEFAULT_SLAVE, DEFAULT_TUERME, DOMAIN, NAME,
     WP_VORSCHLAG,
 )
@@ -163,5 +163,6 @@ class LedvanceOptionsFlow(OptionsFlow):
             vol.Optional(CONF_WP_ENTITY, description={"suggested_value": o.get(CONF_WP_ENTITY)}):
                 selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor", device_class="power")),
             vol.Required(CONF_DASHBOARD, default=o.get(CONF_DASHBOARD, True)): bool,
+            vol.Required(CONF_STEUERUNG, default=o.get(CONF_STEUERUNG, False)): bool,
         })
         return self.async_show_form(step_id="init", data_schema=schema)

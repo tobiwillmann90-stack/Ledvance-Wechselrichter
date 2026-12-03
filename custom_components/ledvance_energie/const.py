@@ -12,6 +12,19 @@ CONF_TUERME = "tuerme"
 CONF_MIN_SOC = "min_soc"
 CONF_WP_ENTITY = "wp_entity"
 CONF_DASHBOARD = "dashboard"
+CONF_STEUERUNG = "steuerung"   # Schreibzugriffe (Speicher sperren, Laden aus dem Netz) erlaubt
+MAX_LADELEISTUNG = 10.0        # kW, Formulargrenze (Nennleistung des LHT-HV-10K)
+
+# Entitäten der Speichersteuerung: Schlüssel → (Plattform, Name ohne „Energie “)
+STEUER_ENTITAETEN = {
+    "gesperrt": ("switch", "Speicher gesperrt"),
+    "menge": ("number", "Laden Menge"),
+    "leistung": ("number", "Laden Leistung"),
+    "von": ("time", "Laden von"),
+    "bis": ("time", "Laden bis"),
+    "planen": ("button", "Laden planen"),
+    "abbrechen": ("button", "Ladeplan abbrechen"),
+}
 
 DEFAULT_PORT = 502
 DEFAULT_SLAVE = 1
