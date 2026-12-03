@@ -1,4 +1,4 @@
-"""Stellt das Dashboard „Energie“ bereit (YAML-Dashboard aus der Integration) und die Energiefluss-Karte."""
+"""Stellt das Dashboard „PV-Anlage“ bereit (YAML-Dashboard aus der Integration) und die Energiefluss-Karte."""
 
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ from homeassistant.core import HomeAssistant, callback
 
 _LOGGER = logging.getLogger(__name__)
 
-URL_PATH = "energie-ledvance"
-TITLE = "Energie"
+URL_PATH = "pv-anlage"
+TITLE = "PV-Anlage"
 ICON = "mdi:solar-power-variant"
 FILE = os.path.join(os.path.dirname(__file__), "dashboard.yaml")
 GEN_NAME = "ledvance_energie.dashboard.yaml"
@@ -52,7 +52,7 @@ def async_register_dashboard(hass: HomeAssistant, filename: str = FILE) -> bool:
     ours = isinstance(existing, ll_dashboard.LovelaceYAML) and _ours(hass, existing)
     if (existing is not None or URL_PATH in panels) and not ours:
         persistent_notification.async_create(
-            hass, f"Es gibt bereits ein Dashboard mit der Adresse /{URL_PATH}. Das Energie-Dashboard der "
+            hass, f"Es gibt bereits ein Dashboard mit der Adresse /{URL_PATH}. Das Dashboard „PV-Anlage“ der "
             "LEDVANCE-Integration wird deshalb nicht angelegt.", "LEDVANCE: Dashboard nicht angelegt",
             "ledvance_energie_dashboard")
         return False

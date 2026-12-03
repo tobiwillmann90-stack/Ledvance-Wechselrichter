@@ -92,7 +92,7 @@
           "tuerme": "Number of battery towers",
           "min_soc": "Discharge limit (%)",
           "wp_entity": "Heat pump power sensor",
-          "dashboard": "\"Energie\" dashboard in the sidebar"
+          "dashboard": "\"PV-Anlage\" dashboard in the sidebar"
         },
         "data_description": {
           "kapazitaet": "3 towers × 4 LES-HV-4K = 48 kWh",

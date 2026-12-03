@@ -92,7 +92,7 @@
           "tuerme": "Anzahl Speichertürme",
           "min_soc": "Entladegrenze (%)",
           "wp_entity": "Leistungssensor der Wärmepumpe",
-          "dashboard": "Dashboard „Energie“ in der Seitenleiste"
+          "dashboard": "Dashboard „PV-Anlage“ in der Seitenleiste"
         },
         "data_description": {
           "kapazitaet": "3 Türme × 4 LES-HV-4K = 48 kWh",

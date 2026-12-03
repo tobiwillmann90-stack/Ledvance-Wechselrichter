@@ -10,7 +10,7 @@ Eigene Home-Assistant-Integration für den Hybrid-Wechselrichter **LEDVANCE LHT-
   - **Netzwerk**: Modbus-Gateway (z. B. Waveshare RS485-zu-Ethernet) oder Modbus-Proxy, wahlweise *Modbus TCP* oder *Modbus RTU über TCP* (transparenter Modus).
   - **USB-RS485-Stick** direkt am Home-Assistant-Rechner (`/dev/serial/by-id/…`, `/dev/ttyUSB0`), ohne Zusatzpakete.
   - Die Verbindung lässt sich später über *Neu konfigurieren* ändern.
-- **Dashboard „Energie“** in der Seitenleiste, mit einer interaktiven Energiefluss-Grafik:
+- **Dashboard „PV-Anlage“** in der Seitenleiste, mit einer interaktiven Energiefluss-Grafik:
   - PV, Netz, Haus, Wärmepumpe und Speichertürme mit animierten Flüssen. Laufrichtung und Tempo folgen der Leistung.
   - Die Speichertürme zeigen den gemeinsamen Ladezustand, dazu die Restzeit bis leer oder voll.
   - Darunter stehen die Tageswerte: PV, Verbrauch, Bezug, Einspeisung, Autarkie und Eigenverbrauch.
@@ -42,7 +42,7 @@ Auf dem RS485-Bus darf immer nur **ein** Master fragen. Wenn beide Integrationen
 | Anzahl Türme | 3 | nur für die Darstellung |
 | Entladegrenze | 10 % | wie am Wechselrichter eingestellt; für „nutzbar“ und Restzeit |
 | Wärmepumpe | `sensor.wp_leistung_elektrisch`, falls vorhanden | Leistungssensor (W oder kW) |
-| Dashboard | an | Dashboard „Energie“ in der Seitenleiste |
+| Dashboard | an | Dashboard „PV-Anlage“ in der Seitenleiste |
 
 ## Vorzeichen
 
@@ -54,7 +54,7 @@ Auf dem RS485-Bus darf immer nur **ein** Master fragen. Wenn beide Integrationen
 
 Für Netz und Akku gibt es zusätzlich getrennte, immer positive Sensoren: Netzbezug, Einspeisung, Akku Lade- und Entladeleistung.
 
-## Energie-Dashboard von Home Assistant
+## Eingebautes Energie-Dashboard von Home Assistant
 
 *Einstellungen → Dashboards → Energie*:
 
