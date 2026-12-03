@@ -48,7 +48,7 @@ Auf dem RS485-Bus darf immer nur **ein** Master fragen. Wenn beide Integrationen
 
 ## Speicher steuern (Strom einkaufen)
 
-Einschalten unter Integration → Konfigurieren → **Speichersteuerung erlauben**. Danach stehen oben im Dashboard „PV-Anlage“:
+Einschalten unter Integration → Konfigurieren → **Speichersteuerung erlauben**. Danach steht im Dashboard „PV-Anlage“ auf der Seite **Steuerung**:
 
 - **Speicher gesperrt**: Der Akku entlädt nicht. PV-Überschuss lädt ihn weiter. Antippen sperrt oder gibt frei.
 - **Strom einkaufen**: Menge in kWh, Zeitfenster von–bis und Ladeleistung eintragen, dann **Laden planen** antippen.

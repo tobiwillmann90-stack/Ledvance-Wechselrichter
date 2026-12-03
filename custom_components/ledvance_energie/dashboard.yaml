@@ -7,55 +7,6 @@ views:
     max_columns: 3
     sections:
       - type: grid
-        column_span: 3
-        cards:
-          - type: tile
-            entity: switch.energie_speicher_gesperrt
-            name: Speicher gesperrt
-            tap_action:
-              action: toggle
-            icon_tap_action:
-              action: toggle
-            grid_options:
-              columns: 4
-          - type: tile
-            entity: sensor.energie_ladeplan
-            name: Laden aus dem Netz
-            grid_options:
-              columns: 8
-          - type: entities
-            title: Strom einkaufen
-            state_color: true
-            grid_options:
-              columns: full
-            entities:
-              - entity: number.energie_laden_menge
-                name: Wie viel (kWh)
-              - entity: time.energie_laden_von
-                name: Von
-              - entity: time.energie_laden_bis
-                name: Bis
-              - entity: number.energie_laden_leistung
-                name: Ladeleistung
-              - type: buttons
-                entities:
-                  - entity: button.energie_laden_planen
-                    name: Laden planen
-                    icon: mdi:calendar-check
-                    tap_action:
-                      action: perform-action
-                      perform_action: button.press
-                      target:
-                        entity_id: button.energie_laden_planen
-                  - entity: button.energie_ladeplan_abbrechen
-                    name: Abbrechen
-                    icon: mdi:calendar-remove
-                    tap_action:
-                      action: perform-action
-                      perform_action: button.press
-                      target:
-                        entity_id: button.energie_ladeplan_abbrechen
-      - type: grid
         column_span: 2
         cards:
           - type: custom:ledvance-energie-card
@@ -398,3 +349,91 @@ views:
                 name: Wechselrichter
               - entity: sensor.energie_akku_zelltemperatur_max
                 name: Akku-Zellen
+
+  - title: Steuerung
+    path: steuerung
+    icon: mdi:battery-clock
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: tile
+            entity: switch.energie_speicher_gesperrt
+            name: Speicher gesperrt
+            tap_action:
+              action: toggle
+            icon_tap_action:
+              action: toggle
+            grid_options:
+              columns: 4
+          - type: tile
+            entity: sensor.energie_ladeplan
+            name: Laden aus dem Netz
+            grid_options:
+              columns: 8
+          - type: entities
+            title: Strom einkaufen
+            state_color: true
+            grid_options:
+              columns: full
+            entities:
+              - entity: number.energie_laden_menge
+                name: Wie viel (kWh)
+              - entity: time.energie_laden_von
+                name: Von
+              - entity: time.energie_laden_bis
+                name: Bis
+              - entity: number.energie_laden_leistung
+                name: Ladeleistung
+              - type: buttons
+                entities:
+                  - entity: button.energie_laden_planen
+                    name: Laden planen
+                    icon: mdi:calendar-check
+                    tap_action:
+                      action: perform-action
+                      perform_action: button.press
+                      target:
+                        entity_id: button.energie_laden_planen
+                  - entity: button.energie_ladeplan_abbrechen
+                    name: Abbrechen
+                    icon: mdi:calendar-remove
+                    tap_action:
+                      action: perform-action
+                      perform_action: button.press
+                      target:
+                        entity_id: button.energie_ladeplan_abbrechen
+      - type: grid
+        column_span: 2
+        cards:
+          - type: history-graph
+            title: Speicher und Netz
+            hours_to_show: 24
+            grid_options:
+              columns: full
+            entities:
+              - entity: sensor.energie_akkuleistung
+                name: Akku (+ Laden)
+              - entity: sensor.energie_netzleistung
+                name: Netz (+ Bezug)
+          - type: history-graph
+            title: Ladezustand
+            hours_to_show: 24
+            grid_options:
+              columns: full
+            entities:
+              - entity: sensor.energie_akku_ladezustand
+          - type: entities
+            title: Einstellungen im Wechselrichter
+            grid_options:
+              columns: full
+            entities:
+              - entity: sensor.energie_wr_entladegrenze_soc
+                name: Entlade-SOC (Sperrgrenze)
+              - entity: sensor.energie_wr_max_lade_soc
+                name: Max. Lade-SOC
+              - entity: sensor.energie_wr_fernsteuerung_modus
+                name: Fernsteuerung (1 = Zwangsladen)
+              - entity: sensor.energie_wr_zwangsladeleistung
+                name: Zwangsladeleistung
