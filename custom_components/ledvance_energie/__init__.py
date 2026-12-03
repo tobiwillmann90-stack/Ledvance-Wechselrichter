@@ -1,0 +1,82 @@
+"""LEDVANCE Energie: Wechselrichter LHT-HV-…-F2 (baugleich Solis S6-EH3P) mit HV-Speicher in Home Assistant."""
+
+from __future__ import annotations
+
+import logging
+import os
+
+from homeassistant.components import frontend
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, Platform
+from homeassistant.core import CoreState, HomeAssistant
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
+
+from .config_flow import client_from_config
+from .const import CONF_DASHBOARD, CONF_TUERME, CONF_WP_ENTITY, DEFAULT_TUERME, DOMAIN, STATIC_URL
+from .coordinator import LedvanceCoordinator
+
+_LOGGER = logging.getLogger(__name__)
+PLATFORMS = [Platform.SENSOR]
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+WP_PLATZHALTER = "sensor.ledvance_wp_platzhalter"
+TUERME_PLATZHALTER = "__LEDVANCE_TUERME__"
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Liefert die Energiefluss-Karte unter /ledvance_energie_static/ aus und trägt sie als Ressource ein."""
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(STATIC_URL, os.path.join(os.path.dirname(__file__), "www"), True)])
+    integration = await async_get_integration(hass, DOMAIN)
+
+    async def _resource(_event=None) -> None:
+        from .dashboard import CARD, async_ensure_resource
+
+        if not await async_ensure_resource(hass, str(integration.version), STATIC_URL):
+            frontend.add_extra_js_url(hass, f"{STATIC_URL}/{CARD}?v={integration.version}")
+
+    if hass.state is CoreState.running:
+        hass.async_create_task(_resource())
+    else:
+        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _resource)
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    client = client_from_config(dict(entry.data))
+    coord = LedvanceCoordinator(hass, entry, client)
+    await coord.async_lade()
+    await coord.async_config_entry_first_refresh()
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coord
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    o = {**entry.data, **entry.options}
+    if o.get(CONF_DASHBOARD, True):
+        from .dashboard import FILE, async_register_dashboard, async_remove_dashboard, write_dashboard
+
+        wp = o.get(CONF_WP_ENTITY) or ""
+        try:
+            fname = await hass.async_add_executor_job(write_dashboard, hass, {
+                WP_PLATZHALTER: wp or None, TUERME_PLATZHALTER: str(int(o.get(CONF_TUERME, DEFAULT_TUERME)))})
+        except Exception:  # noqa: BLE001
+            _LOGGER.warning("Dashboard nicht erzeugt – nutze die mitgelieferte Fassung", exc_info=True)
+            fname = FILE
+        if async_register_dashboard(hass, fname):
+            entry.async_on_unload(lambda: async_remove_dashboard(hass))
+    entry.async_on_unload(entry.add_update_listener(_reload))
+    return True
+
+
+async def _reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if ok:
+        coord: LedvanceCoordinator = hass.data[DOMAIN].pop(entry.entry_id)
+        await coord.async_speichere()
+        await coord.client.close()
+    return ok

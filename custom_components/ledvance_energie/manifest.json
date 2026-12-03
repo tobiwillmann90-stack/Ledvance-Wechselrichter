@@ -1,0 +1,22 @@
+{
+  "domain": "ledvance_energie",
+  "name": "LEDVANCE Energie (Wechselrichter & Speicher)",
+  "after_dependencies": [
+    "recorder"
+  ],
+  "codeowners": [
+    "@tobiwillmann90-stack"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http",
+    "lovelace"
+  ],
+  "documentation": "https://github.com/tobiwillmann90-stack/Ledvance-Wechselrichter",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/tobiwillmann90-stack/Ledvance-Wechselrichter/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

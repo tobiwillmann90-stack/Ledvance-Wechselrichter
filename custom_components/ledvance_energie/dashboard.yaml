@@ -1,0 +1,325 @@
+title: Energie
+views:
+  - title: Übersicht
+    path: uebersicht
+    icon: mdi:home-lightning-bolt
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        column_span: 2
+        cards:
+          - type: custom:ledvance-energie-card
+            grid_options:
+              columns: full
+            tuerme: __LEDVANCE_TUERME__
+            wp: sensor.ledvance_wp_platzhalter
+          - type: history-graph
+            title: Leistung heute
+            hours_to_show: 24
+            grid_options:
+              columns: full
+            entities:
+              - entity: sensor.energie_pv_leistung
+                name: PV
+              - entity: sensor.energie_hausverbrauch
+                name: Haus
+              - entity: sensor.energie_netzleistung
+                name: Netz (+ Bezug)
+              - entity: sensor.energie_akkuleistung
+                name: Akku (+ Laden)
+              - entity: sensor.ledvance_wp_platzhalter
+                name: Wärmepumpe
+      - type: grid
+        cards:
+          - type: gauge
+            entity: sensor.energie_akku_ladezustand
+            name: Speicher
+            needle: true
+            severity:
+              red: 0
+              yellow: 15
+              green: 40
+          - type: tile
+            entity: sensor.energie_akku_nutzbar
+            name: Nutzbar
+          - type: tile
+            entity: sensor.energie_akku_restzeit
+            name: Restzeit
+          - type: tile
+            entity: sensor.energie_autarkie_jetzt
+            name: Autarkie jetzt
+          - type: tile
+            entity: sensor.energie_wechselrichter_status
+            name: Wechselrichter
+          - type: statistics-graph
+            title: Energie je Tag
+            chart_type: bar
+            period: day
+            days_to_show: 14
+            stat_types:
+              - change
+            grid_options:
+              columns: full
+            entities:
+              - entity: sensor.energie_pv_erzeugung_gesamt
+                name: PV
+              - entity: sensor.energie_verbrauch_gesamt
+                name: Verbrauch
+              - entity: sensor.energie_netzbezug_gesamt
+                name: Bezug
+              - entity: sensor.energie_einspeisung_gesamt
+                name: Einspeisung
+
+  - title: Speicher
+    path: speicher
+    icon: mdi:home-battery
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Speicher (gemeinsamer Ladezustand aller Türme)
+          - type: gauge
+            entity: sensor.energie_akku_ladezustand
+            name: Ladezustand
+            needle: true
+            severity:
+              red: 0
+              yellow: 15
+              green: 40
+          - type: tile
+            entity: sensor.energie_akkuleistung
+            name: Leistung (+ Laden)
+          - type: tile
+            entity: sensor.energie_akku_inhalt
+            name: Inhalt
+          - type: tile
+            entity: sensor.energie_akku_nutzbar
+            name: Nutzbar bis Min-SOC
+          - type: tile
+            entity: sensor.energie_akku_restzeit
+            name: Restzeit
+          - type: tile
+            entity: sensor.energie_akku_gesundheit
+            name: Gesundheit
+      - type: grid
+        column_span: 2
+        cards:
+          - type: history-graph
+            title: Ladezustand
+            hours_to_show: 48
+            grid_options:
+              columns: full
+            entities:
+              - entity: sensor.energie_akku_ladezustand
+          - type: history-graph
+            title: Lade-/Entladeleistung
+            hours_to_show: 48
+            grid_options:
+              columns: full
+            entities:
+              - entity: sensor.energie_akku_ladeleistung
+                name: Laden
+              - entity: sensor.energie_akku_entladeleistung
+                name: Entladen
+          - type: entities
+            title: Batterie & BMS
+            grid_options:
+              columns: full
+            entities:
+              - entity: sensor.energie_akku_spannung
+              - entity: sensor.energie_akku_strom
+              - entity: sensor.energie_bms_spannung
+              - entity: sensor.energie_bms_strom
+              - entity: sensor.energie_bms_temperatur
+              - entity: sensor.energie_bms_ladestromgrenze
+              - entity: sensor.energie_bms_entladestromgrenze
+              - entity: sensor.energie_akku_geladen_heute
+              - entity: sensor.energie_akku_entladen_heute
+              - entity: sensor.energie_bms_fehler_1
+              - entity: sensor.energie_bms_fehler_2
+
+  - title: Photovoltaik
+    path: pv
+    icon: mdi:solar-power-variant
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: tile
+            entity: sensor.energie_pv_leistung
+            name: PV-Leistung
+          - type: tile
+            entity: sensor.energie_pv_heute
+            name: Heute
+          - type: tile
+            entity: sensor.energie_pv_gestern
+            name: Gestern
+          - type: tile
+            entity: sensor.energie_pv_monat
+            name: Monat
+          - type: tile
+            entity: sensor.energie_pv_jahr
+            name: Jahr
+          - type: entities
+            title: Strings
+            grid_options:
+              columns: full
+            entities:
+              - entity: sensor.energie_pv_string_1_leistung
+              - entity: sensor.energie_pv_string_1_spannung
+              - entity: sensor.energie_pv_string_1_strom
+              - entity: sensor.energie_pv_string_2_leistung
+              - entity: sensor.energie_pv_string_2_spannung
+              - entity: sensor.energie_pv_string_2_strom
+      - type: grid
+        column_span: 2
+        cards:
+          - type: history-graph
+            title: PV-Leistung
+            hours_to_show: 72
+            grid_options:
+              columns: full
+            entities:
+              - entity: sensor.energie_pv_string_1_leistung
+                name: String 1
+              - entity: sensor.energie_pv_string_2_leistung
+                name: String 2
+              - entity: sensor.energie_pv_leistung
+                name: Gesamt
+          - type: statistics-graph
+            title: PV-Ertrag je Tag
+            chart_type: bar
+            period: day
+            days_to_show: 30
+            stat_types:
+              - change
+            grid_options:
+              columns: full
+            entities:
+              - entity: sensor.energie_pv_erzeugung_gesamt
+                name: PV
+
+  - title: Netz & Verbrauch
+    path: netz
+    icon: mdi:transmission-tower
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: tile
+            entity: sensor.energie_netzleistung
+            name: Netz (+ Bezug)
+          - type: tile
+            entity: sensor.energie_hausverbrauch
+            name: Haus
+          - type: tile
+            entity: sensor.energie_hausverbrauch_ohne_warmepumpe
+            name: Haus ohne WP
+          - type: tile
+            entity: sensor.ledvance_wp_platzhalter
+            name: Wärmepumpe
+          - type: tile
+            entity: sensor.energie_autarkie_heute
+            name: Autarkie heute
+          - type: tile
+            entity: sensor.energie_eigenverbrauch_heute
+            name: Eigenverbrauch heute
+          - type: entities
+            title: Phasen
+            grid_options:
+              columns: full
+            entities:
+              - entity: sensor.energie_netz_l1_leistung
+              - entity: sensor.energie_netz_l2_leistung
+              - entity: sensor.energie_netz_l3_leistung
+              - entity: sensor.energie_netz_l1_spannung
+              - entity: sensor.energie_netz_l2_spannung
+              - entity: sensor.energie_netz_l3_spannung
+              - entity: sensor.energie_netzfrequenz
+      - type: grid
+        column_span: 2
+        cards:
+          - type: history-graph
+            title: Bezug und Einspeisung
+            hours_to_show: 48
+            grid_options:
+              columns: full
+            entities:
+              - entity: sensor.energie_netzbezug
+                name: Bezug
+              - entity: sensor.energie_einspeisung
+                name: Einspeisung
+          - type: history-graph
+            title: Verbrauch
+            hours_to_show: 48
+            grid_options:
+              columns: full
+            entities:
+              - entity: sensor.energie_hausverbrauch
+                name: Haus gesamt
+              - entity: sensor.energie_hausverbrauch_ohne_warmepumpe
+                name: ohne Wärmepumpe
+              - entity: sensor.ledvance_wp_platzhalter
+                name: Wärmepumpe
+          - type: statistics-graph
+            title: Netz je Tag
+            chart_type: bar
+            period: day
+            days_to_show: 30
+            stat_types:
+              - change
+            grid_options:
+              columns: full
+            entities:
+              - entity: sensor.energie_netzbezug_gesamt
+                name: Bezug
+              - entity: sensor.energie_einspeisung_gesamt
+                name: Einspeisung
+
+  - title: Wechselrichter
+    path: wechselrichter
+    icon: mdi:sine-wave
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: tile
+            entity: sensor.energie_wechselrichter_status
+            name: Status
+          - type: tile
+            entity: sensor.energie_wechselrichter_leistung
+            name: AC-Leistung
+          - type: tile
+            entity: sensor.energie_wechselrichter_temperatur
+            name: Temperatur
+          - type: tile
+            entity: sensor.energie_backup_last
+            name: Backup-Last
+          - type: entities
+            title: Diagnose
+            grid_options:
+              columns: full
+            entities:
+              - entity: sensor.energie_wechselrichter_statuscode
+              - entity: sensor.energie_wechselrichter_alarmcode
+              - entity: sensor.energie_zahler_netzbezug_gesamt
+              - entity: sensor.energie_zahler_einspeisung_gesamt
+      - type: grid
+        column_span: 2
+        cards:
+          - type: history-graph
+            title: Temperatur
+            hours_to_show: 72
+            grid_options:
+              columns: full
+            entities:
+              - entity: sensor.energie_wechselrichter_temperatur
+                name: Wechselrichter
+              - entity: sensor.energie_bms_temperatur
+                name: BMS

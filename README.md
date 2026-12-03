@@ -1,0 +1,76 @@
+# LEDVANCE Energie – Wechselrichter & Speicher in Home Assistant
+
+Eigene Home-Assistant-Integration für den Hybrid-Wechselrichter **LEDVANCE LHT-HV-…-F2** (z. B. LHT-HV-10K F2-DC-WIBE-METER-EU) mit HV-Speicher **LES-HV** (Module LES-HV-4K, BMS LES-HV-SYS). Der LEDVANCE-Wechselrichter ist baugleich mit dem **Solis S6-EH3P** und spricht dessen Modbus-Protokoll. Andere Solis-Hybridgeräte mit demselben Registersatz sollten deshalb auch funktionieren.
+
+[![In HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=tobiwillmann90-stack&repository=Ledvance-Wechselrichter&category=integration)
+
+## Was sie kann
+
+- **Eigene Modbus-Verbindung**, auswählbar bei der Einrichtung:
+  - **Netzwerk**: Modbus-Gateway (z. B. Waveshare RS485-zu-Ethernet) oder Modbus-Proxy, wahlweise *Modbus TCP* oder *Modbus RTU über TCP* (transparenter Modus).
+  - **USB-RS485-Stick** direkt am Home-Assistant-Rechner (`/dev/serial/by-id/…`, `/dev/ttyUSB0`), ohne Zusatzpakete.
+  - Die Verbindung lässt sich später über *Neu konfigurieren* ändern.
+- **Dashboard „Energie“** in der Seitenleiste, mit einer interaktiven Energiefluss-Grafik:
+  - PV, Netz, Haus, Wärmepumpe und Speichertürme mit animierten Flüssen. Laufrichtung und Tempo folgen der Leistung.
+  - Die Speichertürme zeigen den gemeinsamen Ladezustand, dazu die Restzeit bis leer oder voll.
+  - Darunter stehen die Tageswerte: PV, Verbrauch, Bezug, Einspeisung, Autarkie und Eigenverbrauch.
+  - Jedes Element öffnet beim Antippen den Verlauf.
+  - Weitere Seiten: Speicher (BMS), Photovoltaik (Strings), Netz & Verbrauch (Phasen), Wechselrichter.
+- **Wärmepumpe als eigener Zweig**: Einen beliebigen Leistungssensor auswählen, z. B. `sensor.wp_leistung_elektrisch` aus der [Avarma-Integration](https://github.com/tobiwillmann90-stack/Avarma-Control-Seriell). Daraus entsteht zusätzlich „Hausverbrauch ohne Wärmepumpe“.
+- **Zähler für das Home-Assistant-Energie-Dashboard**: PV-Erzeugung, Netzbezug, Einspeisung, Akku geladen und entladen sowie Verbrauch.
+  - Sie werden mit 0,1 kWh Auflösung aus den Tageswerten des Wechselrichters fortgeschrieben, nicht nur in ganzen kWh.
+  - Sie laufen nie rückwärts und überstehen Neustarts.
+- Nur lesend: Die Integration schreibt nichts in den Wechselrichter.
+
+## Installation
+
+1. HACS → ⋮ → *Benutzerdefinierte Repositories* → `https://github.com/tobiwillmann90-stack/Ledvance-Wechselrichter`, Typ *Integration*. Alternativ den Button oben nutzen.
+2. „LEDVANCE Energie“ herunterladen und Home Assistant neu starten.
+3. *Einstellungen → Geräte & Dienste → Integration hinzufügen → LEDVANCE Energie*, dann die Verbindungsart wählen:
+   - **Netzwerk**: IP des Gateways oder Proxys, Port (meist 502) und Slave-ID (Standard 1). Protokoll *Modbus TCP*, wenn das Gateway Modbus TCP ↔ RTU umsetzt. *RTU über TCP*, wenn es die Daten nur durchreicht.
+   - **USB-Stick**: Schnittstelle, Baudrate 9600, Slave-ID.
+
+### Umstieg von Solis-Modbus
+
+Auf dem RS485-Bus darf immer nur **ein** Master fragen. Wenn beide Integrationen eine Zeit lang parallel laufen sollen, um die Werte zu vergleichen, verbinden sich beide mit dem **Modbus-Proxy** statt direkt mit dem Waveshare. Danach Solis-Modbus entfernen. Den Proxy kann man dann behalten oder die Integration direkt auf den Waveshare umstellen.
+
+## Einstellungen (Integration → Konfigurieren)
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| Speicherkapazität | 48 kWh | 3 Türme × 4 × LES-HV-4K; für Inhalt, „nutzbar“ und Restzeit |
+| Anzahl Türme | 3 | nur für die Darstellung |
+| Entladegrenze | 10 % | wie am Wechselrichter eingestellt; für „nutzbar“ und Restzeit |
+| Wärmepumpe | `sensor.wp_leistung_elektrisch`, falls vorhanden | Leistungssensor (W oder kW) |
+| Dashboard | an | Dashboard „Energie“ in der Seitenleiste |
+
+## Vorzeichen
+
+| Sensor | positiv | negativ |
+|---|---|---|
+| Netzleistung | Bezug | Einspeisung |
+| Akkuleistung | Laden | Entladen |
+| Netz L1–L3 Leistung (Zähler-Rohwerte) | Einspeisung | Bezug |
+
+Für Netz und Akku gibt es zusätzlich getrennte, immer positive Sensoren: Netzbezug, Einspeisung, Akku Lade- und Entladeleistung.
+
+## Energie-Dashboard von Home Assistant
+
+*Einstellungen → Dashboards → Energie*:
+
+- **Netz**: Bezug `Energie Netzbezug gesamt`, Einspeisung `Energie Einspeisung gesamt`
+- **Solar**: `Energie PV Erzeugung gesamt`
+- **Batterie**: hinein `Energie Akku geladen gesamt`, heraus `Energie Akku entladen gesamt`
+- **Einzelgerät** (optional): den Energiezähler der Wärmepumpe
+
+## Danke
+
+- Die Registerbelegung stammt aus der Solis-Protokollbeschreibung (RS485 MODBUS Hybrid Inverter, „Protocol 32“).
+- Gegengeprüft wurde sie mit dem Projekt [solis_modbus](https://github.com/Pho3niX90/solis_modbus) von Pho3niX90 (MIT-Lizenz).
+- Die Integration ist eigenständig geschrieben und enthält keinen Code aus diesem Projekt.
+
+LEDVANCE und Solis sind Marken ihrer jeweiligen Inhaber. Dies ist kein offizielles Produkt.
+
+## Lizenz
+
+MIT

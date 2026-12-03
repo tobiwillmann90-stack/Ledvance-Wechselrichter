@@ -1,0 +1,113 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "LEDVANCE Energie",
+        "description": "Wie ist der Wechselrichter angeschlossen?",
+        "menu_options": {
+          "network": "Netzwerk (Modbus-Gateway, Proxy)",
+          "serial": "USB-RS485-Stick (seriell)"
+        }
+      },
+      "network": {
+        "title": "Verbindung über Netzwerk",
+        "data": {
+          "host": "IP-Adresse / Hostname",
+          "port": "Port",
+          "slave": "Modbus-Adresse (Slave-ID)",
+          "protocol": "Protokoll"
+        },
+        "data_description": {
+          "host": "Adresse des Modbus-Gateways (z. B. Waveshare) oder des Modbus-Proxys",
+          "port": "Meist 502 (Modbus TCP) oder 4196/8899 bei Waveshare im transparenten Modus",
+          "slave": "Am Wechselrichter einstellbar, Standard 1",
+          "protocol": "Modbus TCP, wenn das Gateway umsetzt; RTU über TCP, wenn es nur durchreicht"
+        }
+      },
+      "serial": {
+        "title": "Verbindung über USB-Stick",
+        "data": {
+          "device": "Schnittstelle",
+          "baudrate": "Baudrate",
+          "slave": "Modbus-Adresse (Slave-ID)"
+        },
+        "data_description": {
+          "device": "USB-RS485-Stick, am besten den Pfad unter /dev/serial/by-id/ wählen",
+          "baudrate": "Solis/LEDVANCE: 9600",
+          "slave": "Am Wechselrichter einstellbar, Standard 1"
+        }
+      },
+      "reconfigure": {
+        "title": "Verbindung ändern",
+        "description": "Wie ist der Wechselrichter angeschlossen?",
+        "menu_options": {
+          "reconfigure_network": "Netzwerk (Modbus-Gateway, Proxy)",
+          "reconfigure_serial": "USB-RS485-Stick (seriell)"
+        }
+      },
+      "reconfigure_network": {
+        "title": "Verbindung über Netzwerk",
+        "data": {
+          "host": "IP-Adresse / Hostname",
+          "port": "Port",
+          "slave": "Modbus-Adresse (Slave-ID)",
+          "protocol": "Protokoll"
+        },
+        "data_description": {
+          "host": "Adresse des Modbus-Gateways (z. B. Waveshare) oder des Modbus-Proxys",
+          "port": "Meist 502 (Modbus TCP) oder 4196/8899 bei Waveshare im transparenten Modus",
+          "slave": "Am Wechselrichter einstellbar, Standard 1",
+          "protocol": "Modbus TCP, wenn das Gateway umsetzt; RTU über TCP, wenn es nur durchreicht"
+        }
+      },
+      "reconfigure_serial": {
+        "title": "Verbindung über USB-Stick",
+        "data": {
+          "device": "Schnittstelle",
+          "baudrate": "Baudrate",
+          "slave": "Modbus-Adresse (Slave-ID)"
+        },
+        "data_description": {
+          "device": "USB-RS485-Stick, am besten den Pfad unter /dev/serial/by-id/ wählen",
+          "baudrate": "Solis/LEDVANCE: 9600",
+          "slave": "Am Wechselrichter einstellbar, Standard 1"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Keine Antwort vom Wechselrichter. Adresse, Port, Protokoll und Slave-ID prüfen.",
+      "cannot_connect_serial": "Keine Antwort über den USB-Stick. Schnittstelle, Baudrate, Verdrahtung (A/B) und Slave-ID prüfen."
+    },
+    "abort": {
+      "already_configured": "Dieser Wechselrichter ist bereits eingerichtet.",
+      "reconfigure_successful": "Verbindung geändert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Anlage",
+        "data": {
+          "kapazitaet": "Speicherkapazität gesamt (kWh)",
+          "tuerme": "Anzahl Speichertürme",
+          "min_soc": "Entladegrenze (%)",
+          "wp_entity": "Leistungssensor der Wärmepumpe",
+          "dashboard": "Dashboard „Energie“ in der Seitenleiste"
+        },
+        "data_description": {
+          "kapazitaet": "3 Türme × 4 LES-HV-4K = 48 kWh",
+          "min_soc": "Für „nutzbar“ und die Restzeit; so wie am Wechselrichter eingestellt",
+          "wp_entity": "Optional: eigener Zweig im Energiefluss und Hausverbrauch ohne Wärmepumpe"
+        }
+      }
+    }
+  },
+  "selector": {
+    "protocol": {
+      "options": {
+        "tcp": "Modbus TCP",
+        "rtuovertcp": "Modbus RTU über TCP (transparent)"
+      }
+    }
+  }
+}
