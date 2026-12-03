@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import logging
+import math
+import time
+from collections import deque
 from datetime import timedelta
 from typing import Any
 
@@ -13,11 +16,11 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    CONF_KAPAZITAET, CONF_MIN_SOC, CONF_TUERME, CONF_WP_ENTITY, DEFAULT_KAPAZITAET, DEFAULT_MIN_SOC, DEFAULT_TUERME,
+    AKTIV_FENSTER, CONF_AKTIV, TURM_STROM, CONF_KAPAZITAET, CONF_MIN_SOC, CONF_TUERME, CONF_WP_ENTITY, DEFAULT_KAPAZITAET, DEFAULT_MIN_SOC, DEFAULT_TUERME,
     DOMAIN, SCAN_SEKUNDEN,
 )
 from .modbus import ModbusError, SolisModbus
-from .registers import BLOECKE, KENNUNG, dekodiere, status_text
+from .registers import BLOECKE, KENNUNG, OPTIONAL, dekodiere, status_text
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -66,6 +69,8 @@ class LedvanceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.kennung: dict[str, int] = {}
         self._store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         self.zaehler: dict[str, dict[str, float]] = {}
+        self._ohne: set[int] = set()            # optionale Blöcke, die der WR nicht kennt
+        self._grenzen: deque[tuple[float, float]] = deque()  # (Zeit, Stromgrenze) für die Turmerkennung
 
     @property
     def opt(self) -> dict[str, Any]:
@@ -97,6 +102,16 @@ class LedvanceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     regs[start + i] = v
         except ModbusError as err:
             raise UpdateFailed(str(err)) from err
+        for start, n in OPTIONAL:
+            if start in self._ohne:
+                continue
+            try:
+                for i, v in enumerate(await self.client.read_input(start, n)):
+                    regs[start + i] = v
+            except ModbusError as err:
+                if "Fehlercode" in str(err):
+                    self._ohne.add(start)
+                    _LOGGER.info("Register %s+%s werden nicht unterstützt (%s)", start, n, err)
         d = dekodiere(regs)
         d.update(self.kennung)
         self._ableiten(d)
@@ -113,6 +128,27 @@ class LedvanceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except (TypeError, ValueError):
             return None
         return v * 1000 if st.attributes.get("unit_of_measurement") == "kW" else v
+
+    def aktive_tuerme(self, d: dict[str, Any], jetzt: float | None = None) -> tuple[int, str]:
+        """Anzahl aktiver Türme: fest aus den Einstellungen oder aus der Stromgrenze des BMS (40 A je Turm).
+
+        Das BMS meldet die Summe der Grenzen aller zugeschalteten Türme. Bei Kälte oder fast vollem/leerem
+        Speicher drosselt es; deshalb zählt der Höchstwert der letzten Stunde (Lade- oder Entladegrenze).
+        Ein zugeschalteter Turm wird sofort erkannt, ein abgeschalteter nach spätestens einer Stunde.
+        """
+        fest = int(self.opt.get(CONF_AKTIV, 0) or 0)
+        if fest:
+            return max(1, min(self.tuerme, fest)), "eingestellt"
+        jetzt = time.monotonic() if jetzt is None else jetzt
+        g = max((x for x in (d.get("bms_ladegrenze"), d.get("bms_entladegrenze")) if x is not None), default=None)
+        if g is not None and g > 0:
+            self._grenzen.append((jetzt, g))
+        while self._grenzen and self._grenzen[0][0] < jetzt - AKTIV_FENSTER:
+            self._grenzen.popleft()
+        if not self._grenzen:
+            return self.tuerme, "unbekannt"
+        hoechst = max(x for _, x in self._grenzen)
+        return max(1, min(self.tuerme, math.ceil((hoechst - 1) / TURM_STROM))), "automatisch"
 
     def _ableiten(self, d: dict[str, Any]) -> None:
         # PV je String
@@ -134,7 +170,10 @@ class LedvanceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             d["akku_laden"] = p if r == 0 else 0
             d["akku_entladen"] = p if r == 1 else 0
         # Akku-Inhalt und Restzeit
-        soc, kap = d.get("soc"), self.kapazitaet
+        aktiv, art = self.aktive_tuerme(d)
+        d["aktive_tuerme"], d["aktive_tuerme_art"] = aktiv, art
+        soc, kap = d.get("soc"), self.kapazitaet * aktiv / max(1, self.tuerme)
+        d["akku_kapazitaet_aktiv"] = round(kap, 2)
         min_soc = float(self.opt.get(CONF_MIN_SOC, DEFAULT_MIN_SOC))
         d["akku_inhalt"] = None if soc is None else round(soc / 100 * kap, 2)
         d["akku_nutzbar"] = None if soc is None else round(max(0.0, soc - min_soc) / 100 * kap, 2)

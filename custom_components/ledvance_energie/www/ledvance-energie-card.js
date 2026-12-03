@@ -6,6 +6,7 @@ const LE_DEFAULTS = {
   netz: "sensor.energie_netzleistung",           // + Bezug, − Einspeisung
   akku: "sensor.energie_akkuleistung",           // + Laden, − Entladen
   soc: "sensor.energie_akku_ladezustand",
+  aktiv: "sensor.energie_akku_aktive_turme",       // aktive Türme (inaktive werden ausgegraut)
   restzeit: "sensor.energie_akku_restzeit",
   wp: null,                                      // Leistung der Wärmepumpe (optional)
   wp_cop: null,
@@ -61,7 +62,7 @@ class LedvanceEnergieCard extends HTMLElement {
       const x = x0 + i * (tw + gap);
       let fugen = "";
       for (let m = 1; m < c.module; m++) fugen += `<line x1="${x}" x2="${x + tw}" y1="${352 + m * (64 / c.module)}" y2="${352 + m * (64 / c.module)}" class="fuge"/>`;
-      tuerme += `<g class="turm"><rect x="${x}" y="352" width="${tw}" height="64" rx="5" class="huelle"/>
+      tuerme += `<g class="turm" data-turm="${i}"><rect x="${x}" y="352" width="${tw}" height="64" rx="5" class="huelle"/>
         <rect x="${x + 3}" y="413" width="${tw - 6}" height="0" rx="3" class="fuell" data-turm="${i}"/>${fugen}
         <rect x="${x + tw / 2 - 6}" y="347" width="12" height="5" rx="1.5" class="pol"/></g>`;
     }
@@ -87,6 +88,11 @@ class LedvanceEnergieCard extends HTMLElement {
         .fuell { fill: ${LE_FARBEN.akku}; opacity: .85; transition: height .8s, y .8s; }
         .fuge { stroke: var(--card-background-color,#fff); stroke-width: 1.5; opacity:.9; }
         .pol { fill: ${LE_FARBEN.akku}; }
+        .turm { transition: opacity .6s; }
+        .turm.aus { opacity: .35; }
+        .turm.aus .huelle { stroke: var(--disabled-text-color, #9e9e9e); }
+        .turm.aus .pol { fill: var(--disabled-text-color, #9e9e9e); }
+        .turm.aus .fuell { display: none; }
         .hub { fill: var(--secondary-background-color, #eee); stroke: var(--divider-color,#bbb); stroke-width: 2; }
         .tage { display:grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 4px; }
         .tag { text-align:center; padding: 6px 2px; border-radius: 10px; background: var(--secondary-background-color, #f3f3f3); cursor:pointer; }
@@ -130,6 +136,7 @@ class LedvanceEnergieCard extends HTMLElement {
             <text class="val" x="300" y="${436}" data-v="akku" style="font-size:15px">–</text></g>
           <text class="lbl" x="${x0 - 14}" y="388" text-anchor="end" style="text-anchor:end">Speicher</text>
           <text class="val" x="${x0 - 14}" y="408" style="text-anchor:end" data-v="soc">–</text>
+          <text class="sub" x="${x0 - 14}" y="424" style="text-anchor:end" data-v="aktiv"></text>
           <text class="sub" x="300" y="456" data-v="rest"></text>
         </svg>
         <div class="tage">
@@ -193,6 +200,12 @@ class LedvanceEnergieCard extends HTMLElement {
       const cop = this._num(c.wp_cop);
       this._setText("cop", cop !== null && wp > 50 ? `· COP ${cop.toFixed(1).replace(".", ",")}` : "");
     }
+    // Türme: inaktive ausgrauen
+    const n = this.shadowRoot.querySelectorAll(".turm").length;
+    const ak = this._num(c.aktiv);
+    const aktiv = ak === null ? n : Math.max(0, Math.min(n, Math.round(ak)));
+    this.shadowRoot.querySelectorAll(".turm").forEach((t, i) => t.classList.toggle("aus", i >= aktiv));
+    this._setText("aktiv", aktiv < n ? `${aktiv} von ${n} aktiv` : "");
     // Türme: gemeinsamer Ladezustand
     const h = soc === null ? 0 : Math.max(0, Math.min(100, soc)) / 100 * 58;
     this.shadowRoot.querySelectorAll(".fuell").forEach((r) => {

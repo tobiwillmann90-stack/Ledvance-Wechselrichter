@@ -54,6 +54,8 @@ SENSOREN = [
     S("soh", "Akku Gesundheit", "%", None, icon="mdi:battery-heart-variant", prec=0),
     S("akku_inhalt", "Akku Inhalt", "kWh", DC.ENERGY_STORAGE, icon="mdi:battery-charging-high", prec=1),
     S("akku_nutzbar", "Akku nutzbar", "kWh", DC.ENERGY_STORAGE, icon="mdi:battery-charging-medium", prec=1),
+    S("aktive_tuerme", "Akku aktive Türme", None, None, M, "mdi:battery-sync", 0),
+    S("akku_kapazitaet_aktiv", "Akku Kapazität aktiv", "kWh", DC.ENERGY_STORAGE, M, "mdi:battery-high", 1),
     S("akku_restzeit", "Akku Restzeit", "min", DC.DURATION, icon="mdi:timer-sand", prec=0),
     S("akku_u", "Akku Spannung", "V", DC.VOLTAGE, prec=1),
     S("akku_i", "Akku Strom", "A", DC.CURRENT, prec=1),
@@ -62,6 +64,10 @@ SENSOREN = [
     S("bms_ladegrenze", "BMS Ladestromgrenze", "A", DC.CURRENT, prec=1, cat=DIAG),
     S("bms_entladegrenze", "BMS Entladestromgrenze", "A", DC.CURRENT, prec=1, cat=DIAG),
     S("bms_temp", "BMS Temperatur", "°C", DC.TEMPERATURE, prec=1, cat=DIAG),
+    S("zelle_t_min", "Akku Zelltemperatur min", "°C", DC.TEMPERATURE, prec=1),
+    S("zelle_t_max", "Akku Zelltemperatur max", "°C", DC.TEMPERATURE, prec=1),
+    S("zelle_u_min", "Akku Zellspannung min", "V", DC.VOLTAGE, prec=3, cat=DIAG),
+    S("zelle_u_max", "Akku Zellspannung max", "V", DC.VOLTAGE, prec=3, cat=DIAG),
     S("bms_fehler1", "BMS Fehler 1", None, None, None, "mdi:alert", cat=DIAG),
     S("bms_fehler2", "BMS Fehler 2", None, None, None, "mdi:alert", cat=DIAG),
     # PV
@@ -145,6 +151,11 @@ class LedvanceSensor(CoordinatorEntity[LedvanceCoordinator], SensorEntity):
             return {"vorzeichen": "+ Laden, − Entladen"}
         if self.s.key.startswith("z_p_l"):
             return {"vorzeichen": "+ Einspeisung, − Bezug"}
-        if self.s.key == "soc":
-            return {"tuerme": self.coordinator.tuerme, "kapazitaet_kwh": self.coordinator.kapazitaet}
+        if self.s.key == "soc" and self.coordinator.data:
+            return {"tuerme": self.coordinator.tuerme, "aktive_tuerme": self.coordinator.data.get("aktive_tuerme"),
+                    "kapazitaet_kwh": self.coordinator.data.get("akku_kapazitaet_aktiv")}
+        if self.s.key == "aktive_tuerme" and self.coordinator.data:
+            d = self.coordinator.data
+            return {"ermittlung": d.get("aktive_tuerme_art"), "tuerme_gesamt": self.coordinator.tuerme,
+                    "bms_ladegrenze": d.get("bms_ladegrenze"), "bms_entladegrenze": d.get("bms_entladegrenze")}
         return None

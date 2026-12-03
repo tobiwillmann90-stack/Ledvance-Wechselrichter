@@ -19,6 +19,7 @@ views:
             netz: sensor.energie_netzleistung
             akku: sensor.energie_akkuleistung
             soc: sensor.energie_akku_ladezustand
+            aktiv: sensor.energie_akku_aktive_turme
             restzeit: sensor.energie_akku_restzeit
             pv_heute: sensor.energie_pv_heute
             verbrauch_heute: sensor.energie_verbrauch_heute
@@ -116,6 +117,15 @@ views:
           - type: tile
             entity: sensor.energie_akku_gesundheit
             name: Gesundheit
+          - type: tile
+            entity: sensor.energie_akku_aktive_turme
+            name: Aktive Türme
+          - type: tile
+            entity: sensor.energie_akku_kapazitat_aktiv
+            name: Kapazität aktiv
+          - type: tile
+            entity: sensor.energie_akku_zelltemperatur_max
+            name: Zelltemperatur
       - type: grid
         column_span: 2
         cards:
@@ -145,7 +155,10 @@ views:
               - entity: sensor.energie_akku_strom
               - entity: sensor.energie_bms_spannung
               - entity: sensor.energie_bms_strom
-              - entity: sensor.energie_bms_temperatur
+              - entity: sensor.energie_akku_zelltemperatur_min
+              - entity: sensor.energie_akku_zelltemperatur_max
+              - entity: sensor.energie_akku_zellspannung_min
+              - entity: sensor.energie_akku_zellspannung_max
               - entity: sensor.energie_bms_ladestromgrenze
               - entity: sensor.energie_bms_entladestromgrenze
               - entity: sensor.energie_akku_geladen_heute
@@ -333,5 +346,5 @@ views:
             entities:
               - entity: sensor.energie_wechselrichter_temperatur
                 name: Wechselrichter
-              - entity: sensor.energie_bms_temperatur
-                name: BMS
+              - entity: sensor.energie_akku_zelltemperatur_max
+                name: Akku-Zellen

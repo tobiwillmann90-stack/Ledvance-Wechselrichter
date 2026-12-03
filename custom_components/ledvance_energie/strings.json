@@ -89,15 +89,17 @@
         "title": "System",
         "data": {
           "kapazitaet": "Total battery capacity (kWh)",
-          "tuerme": "Number of battery towers",
+          "tuerme": "Number of battery towers (installed)",
           "min_soc": "Discharge limit (%)",
           "wp_entity": "Heat pump power sensor",
-          "dashboard": "\"PV-Anlage\" dashboard in the sidebar"
+          "dashboard": "\"PV-Anlage\" dashboard in the sidebar",
+          "aktive_tuerme": "Active towers (0 = automatic)"
         },
         "data_description": {
-          "kapazitaet": "3 towers × 4 LES-HV-4K = 48 kWh",
+          "kapazitaet": "All towers together; 3 × 4 × LES-HV-4K = 49.2 kWh. The share of active towers is used.",
           "min_soc": "Used for usable energy and remaining time; as set on the inverter",
-          "wp_entity": "Optional: separate branch in the flow and house load without heat pump"
+          "wp_entity": "Optional: separate branch in the flow and house load without heat pump",
+          "aktive_tuerme": "0: detect from the BMS current limit (40 A per tower). Otherwise a fixed number."
         }
       }
     }

@@ -38,11 +38,22 @@ Auf dem RS485-Bus darf immer nur **ein** Master fragen. Wenn beide Integrationen
 
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
-| Speicherkapazität | 48 kWh | 3 Türme × 4 × LES-HV-4K; für Inhalt, „nutzbar“ und Restzeit |
-| Anzahl Türme | 3 | nur für die Darstellung |
+| Speicherkapazität | 49,2 kWh | alle Türme zusammen (3 × 4 × LES-HV-4K à 4,096 kWh) |
+| Anzahl Türme | 3 | verbaute Türme |
+| Aktive Türme | 0 = automatisch | sonst feste Anzahl, falls die Erkennung nicht passt |
 | Entladegrenze | 10 % | wie am Wechselrichter eingestellt; für „nutzbar“ und Restzeit |
 | Wärmepumpe | `sensor.wp_leistung_elektrisch`, falls vorhanden | Leistungssensor (W oder kW) |
 | Dashboard | an | Dashboard „PV-Anlage“ in der Seitenleiste |
+
+## Zu- und abgeschaltete Türme
+
+Der Ladezustand vom BMS bezieht sich nur auf die eingeschalteten Türme. Damit Inhalt, „nutzbar“ und Restzeit stimmen, erkennt die Integration die Zahl der aktiven Türme selbst:
+
+- Das BMS meldet als Strombegrenzung die Summe aller aktiven Türme, je Turm 40 A laut Datenblatt.
+- Gezählt wird der höchste Wert von Lade- und Entladegrenze der letzten Stunde, weil das BMS bei Kälte oder fast vollem bzw. leerem Speicher drosselt.
+- Ein zugeschalteter Turm wird sofort erkannt, ein abgeschalteter nach spätestens einer Stunde.
+- Gerechnet wird mit Speicherkapazität × aktive Türme / verbaute Türme.
+- In der Grafik werden inaktive Türme ausgegraut.
 
 ## Vorzeichen
 

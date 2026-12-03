@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 
 from .const import (
-    CONF_BAUDRATE, CONF_DASHBOARD, CONF_DEVICE, CONF_KAPAZITAET, CONF_MIN_SOC, CONF_PROTOCOL, CONF_SLAVE, CONF_TUERME,
+    CONF_AKTIV, CONF_BAUDRATE, CONF_DASHBOARD, CONF_DEVICE, CONF_KAPAZITAET, CONF_MIN_SOC, CONF_PROTOCOL, CONF_SLAVE, CONF_TUERME,
     CONF_WP_ENTITY, DEFAULT_KAPAZITAET, DEFAULT_MIN_SOC, DEFAULT_PORT, DEFAULT_SLAVE, DEFAULT_TUERME, DOMAIN, NAME,
     WP_VORSCHLAG,
 )
@@ -158,6 +158,7 @@ class LedvanceOptionsFlow(OptionsFlow):
             vol.Required(CONF_KAPAZITAET, default=o.get(CONF_KAPAZITAET, DEFAULT_KAPAZITAET)):
                 vol.All(vol.Coerce(float), vol.Range(1, 500)),
             vol.Required(CONF_TUERME, default=o.get(CONF_TUERME, DEFAULT_TUERME)): vol.All(vol.Coerce(int), vol.Range(1, 6)),
+            vol.Required(CONF_AKTIV, default=o.get(CONF_AKTIV, 0)): vol.All(vol.Coerce(int), vol.Range(0, 6)),
             vol.Required(CONF_MIN_SOC, default=o.get(CONF_MIN_SOC, DEFAULT_MIN_SOC)): vol.All(vol.Coerce(int), vol.Range(0, 50)),
             vol.Optional(CONF_WP_ENTITY, description={"suggested_value": o.get(CONF_WP_ENTITY)}):
                 selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor", device_class="power")),

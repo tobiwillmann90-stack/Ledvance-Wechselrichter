@@ -15,6 +15,8 @@ from dataclasses import dataclass
 
 # Blöcke, die zyklisch gelesen werden (Start, Anzahl) – je höchstens 40 Register
 BLOECKE = [(33022, 37), (33070, 27), (33116, 8), (33132, 26), (33161, 29), (33251, 36)]
+# Optionale Blöcke: nicht jede Firmware/jedes BMS liefert sie; ein Modbus-Fehlercode schaltet sie ab
+OPTIONAL = [(34348, 4)]
 KENNUNG = (33000, 4)  # Modell, DSP-, HMI-, Protokollversion – einmal beim Start
 
 
@@ -57,6 +59,9 @@ R: dict[str, Reg] = {
     "bms_u": Reg(33141, "u16", 0.01), "bms_i": Reg(33142, "s16", 0.1),
     "bms_ladegrenze": Reg(33143, "u16", 0.1), "bms_entladegrenze": Reg(33144, "u16", 0.1),
     "bms_fehler1": Reg(33145), "bms_fehler2": Reg(33146),
+    # Zellwerte vom BMS (optional)
+    "zelle_u_min": Reg(34348, "u16", 0.001), "zelle_u_max": Reg(34349, "u16", 0.001),
+    "zelle_t_min": Reg(34350, "s16", 0.1), "zelle_t_max": Reg(34351, "s16", 0.1),
     "haus": Reg(33147), "backup_last": Reg(33148),
     "akku_p_betrag": Reg(33149, "s32"), "netzport_p": Reg(33151, "s32"),
     # Energie

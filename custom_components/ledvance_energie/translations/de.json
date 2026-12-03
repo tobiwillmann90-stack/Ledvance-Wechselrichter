@@ -89,15 +89,17 @@
         "title": "Anlage",
         "data": {
           "kapazitaet": "Speicherkapazität gesamt (kWh)",
-          "tuerme": "Anzahl Speichertürme",
+          "tuerme": "Anzahl Speichertürme (verbaut)",
           "min_soc": "Entladegrenze (%)",
           "wp_entity": "Leistungssensor der Wärmepumpe",
-          "dashboard": "Dashboard „PV-Anlage“ in der Seitenleiste"
+          "dashboard": "Dashboard „PV-Anlage“ in der Seitenleiste",
+          "aktive_tuerme": "Aktive Türme (0 = automatisch)"
         },
         "data_description": {
-          "kapazitaet": "3 Türme × 4 LES-HV-4K = 48 kWh",
+          "kapazitaet": "Alle Türme zusammen; 3 × 4 × LES-HV-4K = 49,2 kWh. Gerechnet wird mit dem Anteil der aktiven Türme.",
           "min_soc": "Für „nutzbar“ und die Restzeit; so wie am Wechselrichter eingestellt",
-          "wp_entity": "Optional: eigener Zweig im Energiefluss und Hausverbrauch ohne Wärmepumpe"
+          "wp_entity": "Optional: eigener Zweig im Energiefluss und Hausverbrauch ohne Wärmepumpe",
+          "aktive_tuerme": "0: aus der Stromgrenze des BMS erkennen (40 A je Turm). Sonst feste Anzahl."
         }
       }
     }
