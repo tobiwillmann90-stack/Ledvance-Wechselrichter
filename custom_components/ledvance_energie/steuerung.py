@@ -26,7 +26,7 @@ RC_TIMEOUT = 43282      # Minuten, danach Rückfall in den Normalbetrieb
 ENTLADE_LIMIT = 43131   # Entladeleistungsgrenze, 10 W je Einheit
 RC_TIMEOUT_MIN = 5
 ERNEUERN_S = 60         # Ladebefehl und Sperre so oft erneuern/prüfen
-ENTLADE_FALLBACK = 1000  # 10 kW, falls der ursprüngliche Wert unbekannt ist
+ENTLADE_FALLBACK = 0  # falls der ursprüngliche Wert unbekannt ist (beim LHT-HV: 0 = keine Grenze)
 
 # Haltewerte zum Mitlesen (Diagnose): Block 43128–43137, 43282, 43010–43011
 HALTE_BLOECKE = [(43128, 10), (43282, 1), (43010, 2)]
@@ -196,8 +196,7 @@ class Speichersteuerung:
         if sperren:
             if not self.sperre_aktiv:
                 if self.entlade_alt is None:
-                    alt = (await client.read_holding(ENTLADE_LIMIT, 1))[0]
-                    self.entlade_alt = alt if alt > 0 else None
+                    self.entlade_alt = (await client.read_holding(ENTLADE_LIMIT, 1))[0]
                 await client.write_register(ENTLADE_LIMIT, 0)
                 self.sperre_aktiv = True
                 self._letzte_pruefung = mono
@@ -208,7 +207,7 @@ class Speichersteuerung:
                     await client.write_register(ENTLADE_LIMIT, 0)
                     _LOGGER.info("Sperre erneuert (Wechselrichter hatte die Entladegrenze zurückgesetzt)")
         elif self.sperre_aktiv:
-            await client.write_register(ENTLADE_LIMIT, self.entlade_alt or ENTLADE_FALLBACK)
+            await client.write_register(ENTLADE_LIMIT, ENTLADE_FALLBACK if self.entlade_alt is None else self.entlade_alt)
             self.sperre_aktiv = False
             self.entlade_alt = None
             _LOGGER.info("Speicher freigegeben")

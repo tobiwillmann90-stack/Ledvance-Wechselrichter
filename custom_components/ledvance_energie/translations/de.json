@@ -113,5 +113,39 @@
         "rtuovertcp": "Modbus RTU über TCP (transparent)"
       }
     }
+  },
+  "services": {
+    "register_lesen": {
+      "name": "Register lesen",
+      "description": "Liest Register des Wechselrichters (Test/Diagnose).",
+      "fields": {
+        "adresse": {
+          "name": "Adresse",
+          "description": "Startadresse, z. B. 43131"
+        },
+        "anzahl": {
+          "name": "Anzahl",
+          "description": "Anzahl Register (1–40)"
+        },
+        "art": {
+          "name": "Art",
+          "description": "holding (Einstellungen) oder input (Messwerte)"
+        }
+      }
+    },
+    "register_schreiben": {
+      "name": "Register schreiben",
+      "description": "Schreibt ein Einstellungsregister (43xxx). Nur mit eingeschalteter Speichersteuerung. Vorsicht!",
+      "fields": {
+        "adresse": {
+          "name": "Adresse",
+          "description": "Registeradresse (40000–49999)"
+        },
+        "wert": {
+          "name": "Wert",
+          "description": "Rohwert (0–65535)"
+        }
+      }
+    }
   }
 }

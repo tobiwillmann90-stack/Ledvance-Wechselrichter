@@ -113,5 +113,39 @@
         "rtuovertcp": "Modbus RTU over TCP (transparent)"
       }
     }
+  },
+  "services": {
+    "register_lesen": {
+      "name": "Read register",
+      "description": "Reads inverter registers (test/diagnostics).",
+      "fields": {
+        "adresse": {
+          "name": "Address",
+          "description": "Start address, e.g. 43131"
+        },
+        "anzahl": {
+          "name": "Count",
+          "description": "Number of registers (1–40)"
+        },
+        "art": {
+          "name": "Type",
+          "description": "holding (settings) or input (measurements)"
+        }
+      }
+    },
+    "register_schreiben": {
+      "name": "Write register",
+      "description": "Writes a holding register (43xxx). Only with battery control enabled. Careful!",
+      "fields": {
+        "adresse": {
+          "name": "Address",
+          "description": "Register address (40000–49999)"
+        },
+        "wert": {
+          "name": "Value",
+          "description": "Raw value (0–65535)"
+        }
+      }
+    }
   }
 }

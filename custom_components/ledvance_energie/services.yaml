@@ -1,0 +1,41 @@
+register_lesen:
+  fields:
+    adresse:
+      required: true
+      example: 43131
+      selector:
+        number:
+          min: 0
+          max: 65535
+          mode: box
+    anzahl:
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 40
+          mode: box
+    art:
+      default: holding
+      selector:
+        select:
+          options:
+            - holding
+            - input
+register_schreiben:
+  fields:
+    adresse:
+      required: true
+      example: 43131
+      selector:
+        number:
+          min: 40000
+          max: 49999
+          mode: box
+    wert:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 65535
+          mode: box

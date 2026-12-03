@@ -27,6 +27,7 @@ TUERME_PLATZHALTER = "__LEDVANCE_TUERME__"
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Liefert die Energiefluss-Karte unter /ledvance_energie_static/ aus und trägt sie als Ressource ein."""
+    _dienste(hass)
     await hass.http.async_register_static_paths(
         [StaticPathConfig(STATIC_URL, os.path.join(os.path.dirname(__file__), "www"), True)])
     integration = await async_get_integration(hass, DOMAIN)
@@ -88,6 +89,55 @@ def _entity_ids(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, str]:
         if ist:
             ids[f"{plattform}.{slugify('Energie ' + name)}"] = ist
     return ids
+
+
+def _dienste(hass: HomeAssistant) -> None:
+    """Testdienste: Register lesen (immer) und schreiben (nur mit eingeschalteter Speichersteuerung)."""
+    import voluptuous as vol
+
+    from homeassistant.core import ServiceCall, SupportsResponse
+    from homeassistant.exceptions import HomeAssistantError
+
+    from .modbus import ModbusError
+
+    def _coord() -> LedvanceCoordinator:
+        coords = list(hass.data.get(DOMAIN, {}).values())
+        if not coords:
+            raise HomeAssistantError("LEDVANCE Energie ist nicht eingerichtet")
+        return coords[0]
+
+    async def lesen(call: ServiceCall) -> dict:
+        c = _coord()
+        a, n = call.data["adresse"], call.data["anzahl"]
+        try:
+            if call.data["art"] == "input":
+                werte = await c.client.read_input(a, n)
+            else:
+                werte = await c.client.read_holding(a, n)
+        except ModbusError as err:
+            raise HomeAssistantError(str(err)) from err
+        return {"werte": {str(a + i): v for i, v in enumerate(werte)}}
+
+    async def schreiben(call: ServiceCall) -> None:
+        c = _coord()
+        if not c.steuerung_an:
+            raise HomeAssistantError("Schreiben nur mit eingeschalteter Speichersteuerung")
+        a, v = call.data["adresse"], call.data["wert"]
+        _LOGGER.warning("Register %s wird von Hand auf %s gesetzt", a, v)
+        try:
+            await c.client.write_register(a, v)
+        except ModbusError as err:
+            raise HomeAssistantError(str(err)) from err
+
+    hass.services.async_register(DOMAIN, "register_lesen", lesen, vol.Schema({
+        vol.Required("adresse"): vol.All(vol.Coerce(int), vol.Range(0, 65535)),
+        vol.Optional("anzahl", default=1): vol.All(vol.Coerce(int), vol.Range(1, 40)),
+        vol.Optional("art", default="holding"): vol.In(["holding", "input"]),
+    }), supports_response=SupportsResponse.ONLY)
+    hass.services.async_register(DOMAIN, "register_schreiben", schreiben, vol.Schema({
+        vol.Required("adresse"): vol.All(vol.Coerce(int), vol.Range(40000, 49999)),
+        vol.Required("wert"): vol.All(vol.Coerce(int), vol.Range(0, 65535)),
+    }))
 
 
 async def _reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
