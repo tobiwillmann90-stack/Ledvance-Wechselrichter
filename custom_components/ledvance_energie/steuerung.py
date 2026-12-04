@@ -333,7 +333,9 @@ class Speichersteuerung:
             if self.netz_alt is not None:
                 await client.write_register(RESERVE_NETZ, self.netz_alt)
             modus = (await client.read_holding(SPEICHERMODUS, 1))[0]
-            ziel = self.modus_alt if self.modus_alt is not None else modus & ~RESERVE_BIT
+            # Das Reserve-Bit immer löschen – auch wenn es vorher an war: Mit dem hochgezogenen Reserve-SOC
+            # würde der WR sonst bei sinkendem Ladestand aus dem Netz nachladen.
+            ziel = (self.modus_alt if self.modus_alt is not None else modus) & ~RESERVE_BIT
             await client.write_register(SPEICHERMODUS, ziel)
         else:
             alt = ENTLADE_SOC_FALLBACK if self.entlade_alt is None else self.entlade_alt
