@@ -6,7 +6,9 @@ Schreibt nur, wenn die Steuerung in den Einstellungen eingeschaltet ist.
   dann 43136 (Leistung in 10 W) und 43282 (Zeitablauf in Minuten). Der Wechselrichter fällt nach Ablauf von
   selbst in den Normalbetrieb zurück; Home Assistant erneuert den Befehl jede Minute. Fällt HA aus, endet
   das Laden also spätestens nach RC_TIMEOUT Minuten.
-* Sperren: Entlade-SOC 43011 („Überentladungs-SOC“) auf den aktuellen Ladestand. Steigt der Ladestand durch
+* Sperren: Battery-Reserve-Modus (43110 Bit 4) mit Reserve-SOC 43024 = Ladestand und Netzladeleistung 43394 auf
+  dem Minimum. Nur wenn der WR die Netzladeleistung nicht übernimmt: Entlade-SOC 43011 (höchstens 40 %).
+  Frühere Fassung (bis 0.3.7): Entlade-SOC 43011 („Überentladungs-SOC“) auf den aktuellen Ladestand. Steigt der Ladestand durch
   PV, wird die Grenze in Schritten von SPERR_SCHRITT % nachgezogen (das Register liegt im EEPROM, deshalb nicht
   bei jedem Prozent). Beim Freigeben wird der vorherige Wert zurückgeschrieben. Danach entlädt der WR erst
   wieder oberhalb Entlade-SOC + Überentladungs-Hysterese (am WR einstellbar, z. B. 5 %).
@@ -260,10 +262,7 @@ class Speichersteuerung:
                 if self.entlade_alt is None:
                     self.entlade_alt = (await client.read_holding(ENTLADE_SOC, 1))[0]
                 ziel = max(ziel, self.entlade_alt)
-                if ziel <= ENTLADE_SOC_MAX:
-                    await self._soc_sperre(client, ziel)
-                else:
-                    ziel = await self._reserve_an(client, ziel)
+                ziel = await self._reserve_an(client, ziel)
                 self.sperre_aktiv, self.sperr_soc = True, ziel
                 self._letzte_pruefung = mono
                 _LOGGER.info("Speicher gesperrt bei %s %% (%s)", ziel, self.methode)
@@ -293,10 +292,12 @@ class Speichersteuerung:
             # voller Leistung, sobald der Ladestand unter den Reserve-SOC rutscht) -> zurück, nur bis 40 % sperren
             await client.write_register(SPEICHERMODUS, self.modus_alt & ~RESERVE_BIT)
             self.modus_alt = self.netz_alt = None
-            await self._soc_sperre(client, ENTLADE_SOC_MAX)
-            self.warnung = "Reserve-Modus nicht nutzbar – Sperre nur bei 40 %"
-            _LOGGER.warning("Reserve-Sperre: Netzladeleistung nicht übernommen, sperre bei 40 Prozent")
-            return ENTLADE_SOC_MAX
+            wirksam = min(ziel, ENTLADE_SOC_MAX)
+            await self._soc_sperre(client, wirksam)
+            self.warnung = ("Reserve-Modus nicht nutzbar – Sperre über die Entladegrenze"
+                            + (" (höchstens 40 %)" if ziel > ENTLADE_SOC_MAX else ""))
+            _LOGGER.warning("Reserve-Sperre: Netzladeleistung nicht übernommen, sperre über die Entladegrenze")
+            return wirksam
         await client.write_register(RESERVE_SOC, ziel)
         self.methode = "reserve"
         self.warnung = None
@@ -308,13 +309,13 @@ class Speichersteuerung:
         """Jede Minute: bei PV-Nachladung nachziehen (in Schritten), in der App Verstelltes zurücksetzen."""
         nachziehen = self.sperr_soc is not None and ziel >= self.sperr_soc + SPERR_SCHRITT
         if self.methode == "soc":
-            if nachziehen and ziel > ENTLADE_SOC_MAX and not self.warnung:
+            if nachziehen and not self.warnung:
                 # über 40 % geht 43011 nicht mehr: auf den Reserve-Modus wechseln, 43011 zurück
                 wirksam = await self._reserve_an(client, ziel)
                 if self.methode == "reserve":
                     await client.write_register(ENTLADE_SOC, self.entlade_alt if self.entlade_alt is not None
                                                 else ENTLADE_SOC_FALLBACK)
-                    _LOGGER.info("Sperre über 40 %%: auf Reserve-Modus gewechselt (%s %%)", ziel)
+                    _LOGGER.info("Sperre auf Reserve-Modus umgestellt (%s %%)", ziel)
                 self.sperr_soc = wirksam
             elif nachziehen and ziel > ENTLADE_SOC_MAX:
                 if self.sperr_soc < ENTLADE_SOC_MAX:
