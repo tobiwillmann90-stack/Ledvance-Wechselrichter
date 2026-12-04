@@ -71,7 +71,6 @@ SENSOREN = [
     S("bms_i", "BMS Strom", "A", DC.CURRENT, prec=1, cat=DIAG),
     S("bms_ladegrenze", "BMS Ladestromgrenze", "A", DC.CURRENT, prec=1, cat=DIAG),
     S("bms_entladegrenze", "BMS Entladestromgrenze", "A", DC.CURRENT, prec=1, cat=DIAG),
-    S("bms_temp", "BMS Temperatur", "°C", DC.TEMPERATURE, prec=1, cat=DIAG),
     S("zelle_t_min", "Akku Zelltemperatur min", "°C", DC.TEMPERATURE, prec=1),
     S("zelle_t_max", "Akku Zelltemperatur max", "°C", DC.TEMPERATURE, prec=1),
     S("zelle_u_min", "Akku Zellspannung min", "V", DC.VOLTAGE, prec=3, cat=DIAG),

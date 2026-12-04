@@ -33,6 +33,9 @@ ERNEUERN_S = 60         # Ladebefehl und Sperre so oft erneuern/prüfen
 ENTLADE_SOC_FALLBACK = 10  # %, falls der ursprüngliche Wert unbekannt ist
 SPERR_SCHRITT = 5          # % – Sperrgrenze erst nachziehen, wenn der Ladestand so weit darüber liegt
 SPERR_MAX = 100
+PRUEF_ANLAUF = 120         # s nach Ladebeginn, bevor die Ladeleistung geprüft wird
+PRUEF_DAUER = 180          # s mit zu wenig Ladeleistung, bis gewarnt wird
+PRUEF_ANTEIL = 0.3         # „zu wenig“: unter 30 % der bestellten Leistung
 
 # Haltewerte zum Mitlesen (Diagnose): Block 43128–43137, 43282, 43010–43011
 HALTE_BLOECKE = [(43128, 10), (43282, 1), (43010, 2)]
@@ -89,6 +92,8 @@ class Speichersteuerung:
         self._letzte_schrift = 0.0
         self._letzte_pruefung = 0.0
         self._letzter_tick: float | None = None
+        self._laden_seit: float | None = None   # Beginn des Zwangsladens (für die Plausibilitätsprüfung)
+        self._zu_wenig = 0.0                    # s, die der Akku deutlich weniger lädt als bestellt
 
     # ------------------------------------------------------------------ Speichern
     def als_dict(self) -> dict[str, Any]:
@@ -113,7 +118,8 @@ class Speichersteuerung:
     def planen(self, jetzt: datetime) -> dict[str, Any]:
         start, ende = fenster(jetzt, self.von, self.bis)
         self.plan = {"von": start.isoformat(), "bis": ende.isoformat(), "kwh": round(self.menge, 2),
-                     "kw": round(self.leistung, 2), "geladen": 0.0, "status": "geplant", "grund": None}
+                     "kw": round(self.leistung, 2), "geladen": 0.0, "status": "geplant", "grund": None,
+                     "warnung": None}
         return self.plan
 
     def abbrechen(self) -> None:
@@ -135,10 +141,11 @@ class Speichersteuerung:
         if st == "geplant":
             tag = "" if von.date() == datetime.now(von.tzinfo).date() else f"{von:%d.%m.} "
             return f"Geplant: {tag}{von:%H:%M}–{bis:%H:%M}, {f(p['kwh'])} kWh mit {f(p['kw'])} kW"
+        w = f" – ⚠️ {p['warnung']}" if p.get("warnung") else ""
         if st == "laedt":
-            return f"Lädt: {f(p['geladen'])} von {f(p['kwh'])} kWh (bis {bis:%H:%M})"
+            return f"Lädt: {f(p['geladen'])} von {f(p['kwh'])} kWh (bis {bis:%H:%M}){w}"
         if st == "fertig":
-            return f"Fertig: {f(p['geladen'])} kWh geladen ({p.get('grund') or ''})".replace(" ()", "")
+            return f"Fertig: {f(p['geladen'])} kWh geladen ({p.get('grund') or ''})".replace(" ()", "") + w
         return f"Abgebrochen nach {f(p['geladen'])} kWh"
 
     # ------------------------------------------------------------------ Ablauf (alle 10 s)
@@ -166,6 +173,7 @@ class Speichersteuerung:
                     geaendert |= self._fertig("Speicher voll")
                 else:
                     soll_laden = True
+                    geaendert |= self._pruefe_leistung(p, d.get("akku_laden"), mono, dt)
         elif p and p["status"] == "abgebrochen" and self._laden_aktiv:
             geaendert = True
         try:
@@ -176,6 +184,32 @@ class Speichersteuerung:
             self.fehler = str(err)
             _LOGGER.warning("Speichersteuerung: Schreiben fehlgeschlagen: %s", err)
         return geaendert
+
+    def _pruefe_leistung(self, p: dict[str, Any], ist: float | None, mono: float, dt: float) -> bool:
+        """Lädt der Akku nach dem Anlauf über PRUEF_DAUER deutlich weniger als bestellt, Warnung im Plan vermerken.
+
+        Gesehen am LHT-HV-10K F2: Nach Erreichen der Entlade-SOC lädt der WR von sich aus langsam nach
+        (ca. 200–300 W, „Erholungsladen“). Solange das läuft, nimmt er den Zwangsladebefehl an, setzt ihn aber
+        nicht um.
+        """
+        if self._laden_seit is None:
+            self._laden_seit = mono
+        if ist is None or mono - self._laden_seit < PRUEF_ANLAUF:
+            return False
+        soll = p["kw"] * 1000
+        if ist < PRUEF_ANTEIL * soll:
+            self._zu_wenig += dt
+        else:
+            self._zu_wenig = 0.0
+            if p.get("warnung") and ist >= 0.6 * soll:
+                p["warnung"] = None
+                return True
+            return False
+        if self._zu_wenig >= PRUEF_DAUER and not p.get("warnung"):
+            p["warnung"] = f"Wechselrichter lädt nur {ist:.0f} W statt {soll:.0f} W"
+            _LOGGER.warning("Ladeplan: %s (Erholungsladen nach Erreichen der Entladegrenze?)", p["warnung"])
+            return True
+        return False
 
     def _fertig(self, grund: str) -> bool:
         assert self.plan is not None
@@ -199,6 +233,7 @@ class Speichersteuerung:
         elif self._laden_aktiv:
             await client.write_register(RC_MODUS, 0)
             self._laden_aktiv = False
+            self._laden_seit, self._zu_wenig = None, 0.0
             _LOGGER.info("Zwangsladen beendet")
 
     async def _sperre_setzen(self, client: SolisModbus, sperren: bool, mono: float, soc: float | None) -> None:

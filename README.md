@@ -65,6 +65,9 @@ So funktioniert es im Wechselrichter:
   - Die Sperre bleibt über Neustarts bestehen.
   - Am LHT-HV-10K F2 getestet: Die Entladeleistungsgrenze (43131) wirkt nicht, die Entlade-SOC wirkt sofort.
 - Schaltet man die Speichersteuerung aus, werden Sperre und Laden zurückgenommen.
+- Lädt der Akku während eines Plans über mehrere Minuten deutlich weniger als eingestellt, zeigt der Ladeplan eine Warnung („Wechselrichter lädt nur … W“).
+  - Beobachtet am LHT-HV-10K F2: Hat der Akku die Entlade-SOC erreicht, lädt der Wechselrichter von sich aus langsam aus dem Netz nach (ca. 200–300 W), bis etwa Entlade-SOC + 10 %.
+  - Solange dieses Erholungsladen läuft, nimmt er den Zwangsladebefehl zwar an, setzt ihn aber nicht um.
 - Die betroffenen Einstellungen des Wechselrichters sind als Diagnose-Sensoren sichtbar („WR …“).
 
 ## Zu- und abgeschaltete Türme
