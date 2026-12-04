@@ -38,7 +38,7 @@ RESERVE_SOC = 43024        # Backup-/Reserve-SOC %; nur bei aktivem Reserve-Modu
 SPEICHERMODUS = 43110      # Bitfeld, Bit 4 = Battery-Reserve
 RESERVE_BIT = 1 << 4
 RESERVE_NETZ = 43394       # Netzladeleistung im Reserve-Modus, 10 W je Einheit (App: „10000 W“ = 1000)
-RESERVE_NETZ_SPERRE = 0    # während der Sperre: nicht aus dem Netz nachladen
+RESERVE_NETZ_SPERRE = 30   # während der Sperre: Netzladeleistung aufs Minimum (App: 300 W)
 PRUEF_ANLAUF = 120         # s nach Ladebeginn, bevor die Ladeleistung geprüft wird
 PRUEF_DAUER = 180          # s mit zu wenig Ladeleistung, bis gewarnt wird
 PRUEF_ANTEIL = 0.3         # „zu wenig“: unter 30 % der bestellten Leistung
@@ -90,6 +90,7 @@ class Speichersteuerung:
         self.methode: str | None = None       # "soc" (43011, bis 40 %) oder "reserve" (Reserve-Modus, darüber)
         self.modus_alt: int | None = None     # 43110 vor der Reserve-Sperre
         self.netz_alt: int | None = None      # 43394 vor der Reserve-Sperre
+        self.warnung: str | None = None
         self.menge = 5.0                      # kWh (Formular)
         self.leistung = 3.0                   # kW (Formular)
         self.von = time(2, 0)
@@ -108,7 +109,7 @@ class Speichersteuerung:
     def als_dict(self) -> dict[str, Any]:
         return {"gesperrt": self.gesperrt, "entlade_alt": self.entlade_alt, "sperre_aktiv": self.sperre_aktiv,
                 "sperr_soc": self.sperr_soc, "methode": self.methode, "modus_alt": self.modus_alt,
-                "netz_alt": self.netz_alt,
+                "netz_alt": self.netz_alt, "warnung": self.warnung,
                 "menge": self.menge, "leistung": self.leistung, "von": self.von.strftime("%H:%M"),
                 "bis": self.bis.strftime("%H:%M"), "plan": self.plan}
 
@@ -121,6 +122,7 @@ class Speichersteuerung:
         self.methode = d.get("methode") or ("soc" if self.sperre_aktiv else None)
         self.modus_alt = d.get("modus_alt")
         self.netz_alt = d.get("netz_alt")
+        self.warnung = d.get("warnung")
         self.menge = float(d.get("menge", self.menge))
         self.leistung = float(d.get("leistung", self.leistung))
         self.von = _t(d.get("von"), self.von)
@@ -261,7 +263,7 @@ class Speichersteuerung:
                 if ziel <= ENTLADE_SOC_MAX:
                     await self._soc_sperre(client, ziel)
                 else:
-                    await self._reserve_an(client, ziel)
+                    ziel = await self._reserve_an(client, ziel)
                 self.sperre_aktiv, self.sperr_soc = True, ziel
                 self._letzte_pruefung = mono
                 _LOGGER.info("Speicher gesperrt bei %s %% (%s)", ziel, self.methode)
@@ -275,7 +277,7 @@ class Speichersteuerung:
         await client.write_register(ENTLADE_SOC, ziel)
         self.methode = "soc"
 
-    async def _reserve_an(self, client: SolisModbus, ziel: int) -> None:
+    async def _reserve_an(self, client: SolisModbus, ziel: int) -> int:
         """Reserve-Modus mit Reserve-SOC = Ladestand. Reihenfolge wichtig: erst das Bit (sonst sind 43024/43394
         nicht schreibbar), dann sofort die Netzladeleistung auf 0, dann der Reserve-SOC – liegt der alte
         Reserve-SOC über dem Ladestand, lädt der WR sonst sofort mit voller Leistung aus dem Netz."""
@@ -286,24 +288,38 @@ class Speichersteuerung:
         if self.netz_alt is None:
             self.netz_alt = (await client.read_holding(RESERVE_NETZ, 1))[0]
         await client.write_register(RESERVE_NETZ, RESERVE_NETZ_SPERRE)
+        if (await client.read_holding(RESERVE_NETZ, 1))[0] > RESERVE_NETZ_SPERRE:
+            # Netzladeleistung nicht übernommen: ohne sie wäre die Reserve-Sperre gefährlich (Netzladung mit
+            # voller Leistung, sobald der Ladestand unter den Reserve-SOC rutscht) -> zurück, nur bis 40 % sperren
+            await client.write_register(SPEICHERMODUS, self.modus_alt & ~RESERVE_BIT)
+            self.modus_alt = self.netz_alt = None
+            await self._soc_sperre(client, ENTLADE_SOC_MAX)
+            self.warnung = "Reserve-Modus nicht nutzbar – Sperre nur bei 40 %"
+            _LOGGER.warning("Reserve-Sperre: Netzladeleistung nicht übernommen, sperre bei 40 Prozent")
+            return ENTLADE_SOC_MAX
         await client.write_register(RESERVE_SOC, ziel)
         self.methode = "reserve"
-        netz, rsoc = (await client.read_holding(RESERVE_NETZ, 1))[0], (await client.read_holding(RESERVE_SOC, 1))[0]
-        if netz != RESERVE_NETZ_SPERRE or rsoc != ziel:
-            _LOGGER.warning("Reserve-Sperre: WR hat nicht alles übernommen (Netzladeleistung %s statt %s, "
-                            "Reserve-SOC %s statt %s)", netz, RESERVE_NETZ_SPERRE, rsoc, ziel)
+        self.warnung = None
+        if (await client.read_holding(RESERVE_SOC, 1))[0] != ziel:
+            _LOGGER.warning("Reserve-Sperre: Reserve-SOC nicht übernommen (soll %s)", ziel)
+        return ziel
 
     async def _sperre_pruefen(self, client: SolisModbus, ziel: int) -> None:
         """Jede Minute: bei PV-Nachladung nachziehen (in Schritten), in der App Verstelltes zurücksetzen."""
         nachziehen = self.sperr_soc is not None and ziel >= self.sperr_soc + SPERR_SCHRITT
         if self.methode == "soc":
-            if nachziehen and ziel > ENTLADE_SOC_MAX:
+            if nachziehen and ziel > ENTLADE_SOC_MAX and not self.warnung:
                 # über 40 % geht 43011 nicht mehr: auf den Reserve-Modus wechseln, 43011 zurück
-                await self._reserve_an(client, ziel)
-                await client.write_register(ENTLADE_SOC, self.entlade_alt if self.entlade_alt is not None
-                                            else ENTLADE_SOC_FALLBACK)
-                self.sperr_soc = ziel
-                _LOGGER.info("Sperre über 40 %%: auf Reserve-Modus gewechselt (%s %%)", ziel)
+                wirksam = await self._reserve_an(client, ziel)
+                if self.methode == "reserve":
+                    await client.write_register(ENTLADE_SOC, self.entlade_alt if self.entlade_alt is not None
+                                                else ENTLADE_SOC_FALLBACK)
+                    _LOGGER.info("Sperre über 40 %%: auf Reserve-Modus gewechselt (%s %%)", ziel)
+                self.sperr_soc = wirksam
+            elif nachziehen and ziel > ENTLADE_SOC_MAX:
+                if self.sperr_soc < ENTLADE_SOC_MAX:
+                    await client.write_register(ENTLADE_SOC, ENTLADE_SOC_MAX)
+                    self.sperr_soc = ENTLADE_SOC_MAX
             elif nachziehen:
                 await client.write_register(ENTLADE_SOC, ziel)
                 self.sperr_soc = ziel
@@ -342,7 +358,7 @@ class Speichersteuerung:
             await client.write_register(ENTLADE_SOC, alt)
         _LOGGER.info("Speicher freigegeben (%s)", self.methode)
         self.sperre_aktiv, self.sperr_soc, self.entlade_alt = False, None, None
-        self.methode, self.modus_alt, self.netz_alt = None, None, None
+        self.methode, self.modus_alt, self.netz_alt, self.warnung = None, None, None, None
 
     async def aus(self, client: SolisModbus) -> None:
         """Steuerung wurde ausgeschaltet: Zwangsladen beenden und Sperre aufheben."""

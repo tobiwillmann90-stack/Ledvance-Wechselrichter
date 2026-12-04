@@ -30,7 +30,7 @@ class SperreSchalter(SteuerEntity, SwitchEntity):
     def extra_state_attributes(self):
         return {"am_wechselrichter_gesetzt": self.st.sperre_aktiv, "sperrgrenze_soc": self.st.sperr_soc,
                 "methode": {"soc": "Entladegrenze (bis 40 %)", "reserve": "Reserve-Modus (über 40 %)"}.get(self.st.methode),
-                "entlade_soc_vorher": self.st.entlade_alt, "fehler": self.st.fehler}
+                "entlade_soc_vorher": self.st.entlade_alt, "warnung": self.st.warnung, "fehler": self.st.fehler}
 
     async def async_turn_on(self, **kwargs) -> None:
         self._pruefe()
