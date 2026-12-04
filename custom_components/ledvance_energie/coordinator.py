@@ -30,6 +30,7 @@ HALTE_WERTE = {
     "rc_modus": (43135, 1), "rc_ladeleistung": (43136, 10), "rc_timeout": (43282, 1),
     "ladegrenze_leistung": (43130, 10), "entladegrenze_leistung": (43131, 10),
     "max_lade_soc": (43010, 1), "entlade_soc_wr": (43011, 1),
+    "reserve_soc": (43024, 1), "speichermodus": (43110, 1), "reserve_netzladung": (43394, 10),
 }
 
 # Zähler für das Energie-Dashboard: Schlüssel → (heute, gestern, Gesamtregister in ganzen kWh)

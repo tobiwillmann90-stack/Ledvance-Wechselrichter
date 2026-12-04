@@ -59,11 +59,14 @@ Einschalten unter Integration → Konfigurieren → **Speichersteuerung erlauben
 So funktioniert es im Wechselrichter:
 
 - **Laden** nutzt den Fernsteuerbefehl „Zwangsladen“ (43135/43136) mit Zeitablauf (43282 = 5 min). Home Assistant erneuert ihn jede Minute. Fällt Home Assistant oder die Verbindung aus, kehrt der Wechselrichter spätestens nach 5 Minuten von selbst zum Normalbetrieb zurück.
-- **Sperren** setzt die Entlade-SOC (43011, „Überentladungs-SOC“) auf den aktuellen Ladestand. Der Akku hält dann sofort.
-  - Lädt PV nach, wird die Grenze in 5-%-Schritten nachgezogen. Das Register liegt im EEPROM und wird deshalb nicht bei jedem Prozent geschrieben.
-  - Beim Freigeben wird der vorherige Wert zurückgeschrieben (z. B. 10 %). Der Wechselrichter entlädt danach erst wieder oberhalb von Entlade-SOC + „Überentladungs-Hysterese“. Empfehlung: Hysterese in der App auf 5 % stellen.
+- **Sperren** hält den aktuellen Ladestand. Wie, hängt vom Ladestand ab (am LHT-HV-10K F2 getestet):
+  - **Bis 40 %:** Die Entlade-SOC (43011, „Überentladungs-SOC“) wird auf den Ladestand gesetzt. Werte über 40 nimmt der Wechselrichter nicht an, er verwirft sie ohne Fehlermeldung.
+  - **Über 40 %:** Die Integration nutzt den **Battery-Reserve-Modus**. Zuerst setzt sie Bit 4 in 43110, denn ohne das Bit lassen sich die nächsten beiden Register nicht schreiben. Dann setzt sie die Netzladeleistung im Reserve-Modus (43394) auf 0, damit der Wechselrichter nicht aus dem Netz nachlädt. Zuletzt setzt sie den Reserve-SOC (43024) auf den Ladestand.
+  - Lädt PV nach, wird die Grenze in 5-%-Schritten nachgezogen. Steigt der Ladestand dabei über 40 %, wechselt die Integration auf den Reserve-Modus.
+  - Werte, die in der App verstellt werden, setzt die Integration jede Minute wieder zurück.
+  - **Freigeben** schreibt die vorherigen Werte zurück. Beim Reserve-Modus kommt zuerst die Netzladeleistung zurück, dann das Bit. Der Reserve-SOC bleibt auf dem Sperrwert. Läge er beim nächsten Einschalten über dem Ladestand, würde der Wechselrichter sofort mit voller Leistung aus dem Netz laden.
+  - Nach dem Freigeben entlädt der Wechselrichter erst wieder oberhalb von Entlade-SOC + „Überentladungs-Hysterese“. Empfehlung: die Hysterese in der App auf 5 % stellen.
   - Die Sperre bleibt über Neustarts bestehen.
-  - Am LHT-HV-10K F2 getestet: Die Entladeleistungsgrenze (43131) wirkt nicht, die Entlade-SOC wirkt sofort.
 - Schaltet man die Speichersteuerung aus, werden Sperre und Laden zurückgenommen.
 - Lädt der Akku während eines Plans über mehrere Minuten deutlich weniger als eingestellt, zeigt der Ladeplan eine Warnung („Wechselrichter lädt nur … W“).
   - Beobachtet am LHT-HV-10K F2: Hat der Akku die Entlade-SOC erreicht, lädt der Wechselrichter von sich aus langsam aus dem Netz nach (ca. 200–300 W), bis etwa Entlade-SOC + 10 %.
