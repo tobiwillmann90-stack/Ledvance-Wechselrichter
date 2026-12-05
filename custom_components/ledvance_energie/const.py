@@ -20,6 +20,7 @@ STEUER_ENTITAETEN = {
     "gesperrt": ("switch", "Speicher gesperrt"),
     "menge": ("number", "Laden Menge"),
     "leistung": ("number", "Laden Leistung"),
+    "entladen_bis": ("number", "Speicher entladen bis"),
     "von": ("time", "Laden von"),
     "bis": ("time", "Laden bis"),
     "planen": ("button", "Laden planen"),

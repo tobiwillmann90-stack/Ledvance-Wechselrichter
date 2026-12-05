@@ -13,7 +13,7 @@ from .steuer_entity import SteuerEntity
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
     c = hass.data[DOMAIN][entry.entry_id]
-    add([Menge(c, "menge"), Leistung(c, "leistung")])
+    add([Menge(c, "menge"), Leistung(c, "leistung"), EntladenBis(c, "entladen_bis")])
 
 
 class Menge(SteuerEntity, NumberEntity):
@@ -50,3 +50,24 @@ class Leistung(SteuerEntity, NumberEntity):
         self.st.leistung = float(value)
         self.coordinator.speichern_spaeter()
         self.async_write_ha_state()
+
+
+class EntladenBis(SteuerEntity, NumberEntity):
+    """Der Speicher entlädt nur bis zu diesem Ladestand (0 = aus). PV-Überschuss lädt weiter."""
+
+    _attr_icon = "mdi:battery-arrow-down-outline"
+    _attr_native_unit_of_measurement = "%"
+    _attr_native_min_value = 0
+    _attr_native_max_value = 100
+    _attr_native_step = 5
+    _attr_mode = NumberMode.SLIDER
+
+    @property
+    def native_value(self) -> float:
+        return self.st.entladen_bis
+
+    async def async_set_native_value(self, value: float) -> None:
+        if value:
+            self._pruefe()
+        self.st.entladen_bis = int(value)
+        await self._uebernehmen()

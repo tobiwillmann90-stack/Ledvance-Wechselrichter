@@ -160,7 +160,8 @@ class LedvanceSensor(CoordinatorEntity[LedvanceCoordinator], SensorEntity):
     def extra_state_attributes(self):
         if self.s.key == "ladeplan":
             st = self.coordinator.steuerung
-            return {**(st.plan or {}), "gesperrt": st.gesperrt, "sperre_am_wr": st.sperre_aktiv,
+            return {**(st.plan or {}), "gesperrt": st.gesperrt, "entladen_bis": st.entladen_bis,
+                    "sperrgrenze_soc": st.sperr_soc, "sperre_am_wr": st.sperre_aktiv,
                     "fehler": st.fehler, "steuerung": self.coordinator.steuerung_an}
         if self.s.key == "akku_restzeit" and self.coordinator.data:
             return {"art": self.coordinator.data.get("akku_restzeit_art")}

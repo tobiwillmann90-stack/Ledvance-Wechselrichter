@@ -373,6 +373,13 @@ views:
             grid_options:
               columns: 8
           - type: entities
+            title: Entladen begrenzen
+            grid_options:
+              columns: full
+            entities:
+              - entity: number.energie_speicher_entladen_bis
+                name: Speicher entladen bis (0 = aus)
+          - type: entities
             title: Strom einkaufen
             state_color: true
             grid_options:

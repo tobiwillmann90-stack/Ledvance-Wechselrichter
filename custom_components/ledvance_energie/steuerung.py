@@ -93,6 +93,8 @@ class Speichersteuerung:
         self.modus_alt: int | None = None     # 43110 vor der Reserve-Sperre
         self.netz_alt: int | None = None      # 43394 vor der Reserve-Sperre
         self.warnung: str | None = None
+        self.entladen_bis = 0                 # % – Speicher nur bis hierhin entladen (0 = aus)
+        self._basis: list | None = None       # (gesperrt, entladen_bis) bei der letzten Festlegung
         self.menge = 5.0                      # kWh (Formular)
         self.leistung = 3.0                   # kW (Formular)
         self.von = time(2, 0)
@@ -111,7 +113,8 @@ class Speichersteuerung:
     def als_dict(self) -> dict[str, Any]:
         return {"gesperrt": self.gesperrt, "entlade_alt": self.entlade_alt, "sperre_aktiv": self.sperre_aktiv,
                 "sperr_soc": self.sperr_soc, "methode": self.methode, "modus_alt": self.modus_alt,
-                "netz_alt": self.netz_alt, "warnung": self.warnung,
+                "netz_alt": self.netz_alt, "warnung": self.warnung, "entladen_bis": self.entladen_bis,
+                "basis": self._basis,
                 "menge": self.menge, "leistung": self.leistung, "von": self.von.strftime("%H:%M"),
                 "bis": self.bis.strftime("%H:%M"), "plan": self.plan}
 
@@ -125,6 +128,8 @@ class Speichersteuerung:
         self.modus_alt = d.get("modus_alt")
         self.netz_alt = d.get("netz_alt")
         self.warnung = d.get("warnung")
+        self.entladen_bis = int(d.get("entladen_bis", 0) or 0)
+        self._basis = d.get("basis")
         self.menge = float(d.get("menge", self.menge))
         self.leistung = float(d.get("leistung", self.leistung))
         self.von = _t(d.get("von"), self.von)
@@ -195,7 +200,7 @@ class Speichersteuerung:
             geaendert = True
         try:
             await self._laden_setzen(client, soll_laden, mono)
-            await self._sperre_setzen(client, self.gesperrt, mono, d.get("soc"))
+            await self._sperre_setzen(client, self.gesperrt, mono, d.get("soc"), self.entladen_bis)
             self.fehler = None
         except ModbusError as err:
             self.fehler = str(err)
@@ -253,24 +258,53 @@ class Speichersteuerung:
             self._laden_seit, self._zu_wenig = None, 0.0
             _LOGGER.info("Zwangsladen beendet")
 
-    async def _sperre_setzen(self, client: SolisModbus, sperren: bool, mono: float, soc: float | None) -> None:
-        if sperren:
+    async def _sperre_setzen(self, client: SolisModbus, gesperrt: bool, mono: float, soc: float | None,
+                             bis: int = 0) -> None:
+        """Reserve-SOC festlegen. Gesperrt: aktueller Ladestand (nicht entladen). „Entladen bis“ X: der Akku darf
+        bis X entladen; liegt er darunter, wird der aktuelle Stand gehalten und mit PV bis X nachgezogen – nie über
+        den Ladestand, sonst würde der WR aus dem Netz nachladen."""
+        if gesperrt or bis > 0:
             if soc is None:
                 return
-            ziel = int(max(min(soc, SPERR_MAX), 0))
+            jetzt = int(max(min(soc, SPERR_MAX), 0))
+            obergrenze = SPERR_MAX if gesperrt else bis
+            ziel = min(jetzt, obergrenze)
+            basis = [bool(gesperrt), int(bis)]
             if not self.sperre_aktiv:
                 if self.entlade_alt is None:
                     self.entlade_alt = (await client.read_holding(ENTLADE_SOC, 1))[0]
-                ziel = max(ziel, self.entlade_alt)
-                ziel = await self._reserve_an(client, ziel)
-                self.sperre_aktiv, self.sperr_soc = True, ziel
+                ziel = await self._reserve_an(client, max(ziel, self.entlade_alt))
+                self.sperre_aktiv, self.sperr_soc, self._basis = True, ziel, basis
                 self._letzte_pruefung = mono
-                _LOGGER.info("Speicher gesperrt bei %s %% (%s)", ziel, self.methode)
+                _LOGGER.info("Speicher gesperrt bei %s %% (%s, %s)", ziel, self.methode,
+                             "nicht entladen" if gesperrt else f"entladen bis {bis} %")
+            elif basis != self._basis:
+                # Sperre/„Entladen bis“ geändert: Grenze neu festlegen (darf auch sinken)
+                self._basis = basis
+                await self._grenze_setzen(client, max(ziel, self.entlade_alt or 0))
+                self._letzte_pruefung = mono
             elif mono - self._letzte_pruefung >= ERNEUERN_S:
                 self._letzte_pruefung = mono
-                await self._sperre_pruefen(client, ziel)
+                await self._sperre_pruefen(client, ziel, obergrenze)
         elif self.sperre_aktiv:
             await self._freigeben(client)
+
+    async def _grenze_setzen(self, client: SolisModbus, ziel: int) -> None:
+        if self.methode == "soc" and not self.warnung:
+            # alte Sperre über 43011 (bis 0.3.7): auf den Reserve-Modus umstellen, 43011 zurück
+            wirksam = await self._reserve_an(client, ziel)
+            if self.methode == "reserve":
+                await client.write_register(ENTLADE_SOC, self.entlade_alt if self.entlade_alt is not None
+                                            else ENTLADE_SOC_FALLBACK)
+            self.sperr_soc = wirksam
+            return
+        if self.methode == "reserve":
+            await client.write_register(RESERVE_SOC, ziel)
+            self.sperr_soc = ziel
+        else:  # Rückfall über 43011 (höchstens 40 %)
+            self.sperr_soc = min(ziel, ENTLADE_SOC_MAX)
+            await client.write_register(ENTLADE_SOC, self.sperr_soc)
+        _LOGGER.info("Sperrgrenze neu: %s %%", self.sperr_soc)
 
     async def _soc_sperre(self, client: SolisModbus, ziel: int) -> None:
         await client.write_register(ENTLADE_SOC, ziel)
@@ -305,9 +339,11 @@ class Speichersteuerung:
             _LOGGER.warning("Reserve-Sperre: Reserve-SOC nicht übernommen (soll %s)", ziel)
         return ziel
 
-    async def _sperre_pruefen(self, client: SolisModbus, ziel: int) -> None:
-        """Jede Minute: bei PV-Nachladung nachziehen (in Schritten), in der App Verstelltes zurücksetzen."""
-        nachziehen = self.sperr_soc is not None and ziel >= self.sperr_soc + SPERR_SCHRITT
+    async def _sperre_pruefen(self, client: SolisModbus, ziel: int, obergrenze: int = SPERR_MAX) -> None:
+        """Jede Minute: bei PV-Nachladung nachziehen (in Schritten, die Obergrenze aber genau), in der App
+        Verstelltes zurücksetzen."""
+        nachziehen = self.sperr_soc is not None and (ziel >= self.sperr_soc + SPERR_SCHRITT
+                                                     or (ziel == obergrenze and ziel > self.sperr_soc))
         if self.methode == "soc":
             if nachziehen and not self.warnung:
                 # über 40 % geht 43011 nicht mehr: auf den Reserve-Modus wechseln, 43011 zurück
@@ -359,14 +395,14 @@ class Speichersteuerung:
             await client.write_register(ENTLADE_SOC, alt)
         _LOGGER.info("Speicher freigegeben (%s)", self.methode)
         self.sperre_aktiv, self.sperr_soc, self.entlade_alt = False, None, None
-        self.methode, self.modus_alt, self.netz_alt, self.warnung = None, None, None, None
+        self.methode, self.modus_alt, self.netz_alt, self.warnung, self._basis = None, None, None, None, None
 
     async def aus(self, client: SolisModbus) -> None:
         """Steuerung wurde ausgeschaltet: Zwangsladen beenden und Sperre aufheben."""
         self.abbrechen()
         self.gesperrt = False
         await self._laden_setzen(client, False, 0.0)
-        await self._sperre_setzen(client, False, 0.0, None)
+        await self._sperre_setzen(client, False, 0.0, None, 0)   # „Entladen bis“ bleibt gespeichert, wirkt aber nicht
 
     @property
     def schreibt(self) -> bool:

@@ -51,6 +51,10 @@ Auf dem RS485-Bus darf immer nur **ein** Master fragen. Wenn beide Integrationen
 Einschalten unter Integration → Konfigurieren → **Speichersteuerung erlauben**. Danach steht im Dashboard „PV-Anlage“ auf der Seite **Steuerung**:
 
 - **Speicher gesperrt**: Der Akku entlädt nicht. PV-Überschuss lädt ihn weiter. Antippen sperrt oder gibt frei.
+- **Speicher entladen bis** (0 = aus): Der Akku entlädt nur bis zu diesem Ladestand, z. B. 50 %, und hält ihn dann. PV-Überschuss lädt weiter.
+  - Liegt der Akku beim Einschalten schon darunter, hält er den aktuellen Stand. Lädt PV nach, wird die Grenze bis genau zum eingestellten Wert mitgezogen.
+  - Der Reserve-SOC liegt nie über dem Ladestand, damit der Wechselrichter nicht aus dem Netz nachlädt.
+  - Das lässt sich mit „Speicher gesperrt“ und dem Ladeplan kombinieren. Es gilt jeweils die höhere Grenze.
 - **Strom einkaufen**: Menge in kWh, Zeitfenster von–bis und Ladeleistung eintragen, dann **Laden planen** antippen.
   - Im Zeitfenster lädt der Wechselrichter mit der eingestellten Leistung, bis die Menge erreicht oder das Fenster vorbei ist.
   - Liegt das Fenster heute schon zurück, gilt es für morgen. Fenster über Mitternacht (z. B. 22:00–05:00) gehen auch.
