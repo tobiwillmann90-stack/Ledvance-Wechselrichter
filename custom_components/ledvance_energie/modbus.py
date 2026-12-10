@@ -23,6 +23,8 @@ GAP = 0.03          # s Pause nach jeder Anfrage (Netzwerk)
 GAP_SERIAL = 0.1    # s Pause nach jeder Anfrage (USB-Stick)
 BAUDRATES = [2400, 4800, 9600, 19200, 38400, 57600, 115200]
 DEFAULT_BAUDRATE = 9600
+DRAIN_MAX = 0.5     # s: höchstens so lange Reste verwerfen – kommt länger ununterbrochen etwas, stimmt etwas nicht
+FREMD_MAX = 8       # Antworten mit falscher Transaktionsnummer, die höchstens übersprungen werden
 
 
 class ModbusError(Exception):
@@ -169,24 +171,37 @@ class SolisModbus:
         self._reader, self._writer = await asyncio.wait_for(asyncio.open_connection(self.host, self.port), self.timeout)
 
     async def close(self) -> None:
+        """Verbindung sofort abbauen (TCP: abort statt sanftem Schließen) – darf nie hängen bleiben."""
         w, self._writer, self._reader = self._writer, None, None
         if w is not None:
-            w.close()
+            tr = getattr(w, "transport", None)
+            if tr is not None:
+                tr.abort()  # RST: Gateway gibt den Platz sofort frei, nichts wartet auf ausstehende Daten
+            else:
+                w.close()
             try:
-                await w.wait_closed()
+                await asyncio.wait_for(w.wait_closed(), 1.0)
             except Exception:  # noqa: BLE001
                 pass
 
     async def _drain_input(self) -> None:
-        """Reste einer abgebrochenen Antwort verwerfen."""
+        """Reste einer abgebrochenen Antwort verwerfen – begrenzt, falls das Gateway ununterbrochen sendet."""
         assert self._reader is not None
+        loop = asyncio.get_running_loop()
+        ende, n = loop.time() + DRAIN_MAX, 0
         while True:
+            rest = ende - loop.time()
+            if rest <= 0:
+                raise ModbusError(f"Gateway sendet ununterbrochen Daten ({n} Byte in {DRAIN_MAX:g} s verworfen)")
             try:
-                data = await asyncio.wait_for(self._reader.read(512), 0.02)
+                data = await asyncio.wait_for(self._reader.read(512), min(0.02, rest))
             except asyncio.TimeoutError:
+                if n:
+                    _LOGGER.debug("%s Byte Reste verworfen", n)
                 return
             if not data:
                 raise ModbusError("Verbindung geschlossen")
+            n += len(data)
             _LOGGER.debug("verworfen %s", data.hex(" "))
 
     async def _transact(self, pdu: bytes) -> bytes:
@@ -201,6 +216,7 @@ class SolisModbus:
             _LOGGER.debug("TX %s", frame.hex(" "))
             self._writer.write(frame)
             await self._writer.drain()
+            fremd = 0
             while True:
                 head = await asyncio.wait_for(self._reader.readexactly(7), self.timeout)
                 tid, _pid, length, _unit = struct.unpack(">HHHB", head)
@@ -208,6 +224,9 @@ class SolisModbus:
                 _LOGGER.debug("RX %s", (head + body).hex(" "))
                 if tid == self._tid:
                     break  # ältere, verspätete Antworten überspringen
+                fremd += 1
+                if fremd > FREMD_MAX:
+                    raise ModbusError(f"{fremd} fremde Antworten (Transaktionsnummer passt nicht)")
             resp = body
         else:
             frame = bytes([self.slave]) + pdu
@@ -252,7 +271,8 @@ class SolisModbus:
     async def _call(self, pdu: bytes, what: str) -> bytes:
         async with self._lock:
             try:
-                return await self._transact(pdu)
+                # Gesamtzeitlimit: keine Schleife (Reste, fremde Antworten, Senden) darf länger dauern
+                return await asyncio.wait_for(self._transact(pdu), 2 * self.timeout + 2)
             except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError, ModbusError, struct.error) as err:
                 await self.close()
                 raise ModbusError(f"{what}: {err!r}") from err

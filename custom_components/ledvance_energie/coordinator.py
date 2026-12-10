@@ -82,6 +82,7 @@ class LedvanceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._grenzen: deque[tuple[float, float]] = deque()  # (Zeit, Stromgrenze) für die Turmerkennung
         self.steuerung = Speichersteuerung()
         self._halte_zeit = -1e9
+        self._ausfall_seit: float | None = None  # monotonic: seit wann der Wechselrichter nicht antwortet
 
     @property
     def opt(self) -> dict[str, Any]:
@@ -123,7 +124,14 @@ class LedvanceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 for i, v in enumerate(await self.client.read_input(start, n)):
                     regs[start + i] = v
         except ModbusError as err:
+            if self._ausfall_seit is None:
+                self._ausfall_seit = time.monotonic()
             raise UpdateFailed(str(err)) from err
+        if self._ausfall_seit is not None:
+            dauer = time.monotonic() - self._ausfall_seit
+            self._ausfall_seit = None
+            if dauer >= 60:
+                _LOGGER.warning("Verbindung zum Wechselrichter wieder da nach %.0f min Ausfall", dauer / 60)
         for start, n in OPTIONAL:
             if start in self._ohne:
                 continue
