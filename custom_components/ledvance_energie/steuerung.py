@@ -105,6 +105,7 @@ class Speichersteuerung:
         self.entlade_alt: int | None = None   # ursprünglicher Wert von 43011 (Entlade-SOC %)
         self.sperre_aktiv = False             # 43011 steht (laut uns) auf der Sperrgrenze
         self.sperr_soc: int | None = None     # aktuell geschriebene Sperrgrenze
+        self.sperr_roh: int | None = None     # eigene Sperrgrenze ohne Anhebung auf die Entladegrenze
         self.methode: str | None = None       # "soc" (43011, bis 40 %) oder "reserve" (Reserve-Modus, darüber)
         self.modus_alt: int | None = None     # 43110 vor der Reserve-Sperre
         self.netz_alt: int | None = None      # 43394 vor der Reserve-Sperre
@@ -135,7 +136,7 @@ class Speichersteuerung:
     # ------------------------------------------------------------------ Speichern
     def als_dict(self) -> dict[str, Any]:
         return {"gesperrt": self.gesperrt, "entlade_alt": self.entlade_alt, "sperre_aktiv": self.sperre_aktiv,
-                "sperr_soc": self.sperr_soc, "methode": self.methode, "modus_alt": self.modus_alt,
+                "sperr_soc": self.sperr_soc, "sperr_roh": self.sperr_roh, "methode": self.methode, "modus_alt": self.modus_alt,
                 "netz_alt": self.netz_alt, "warnung": self.warnung, "entladen_bis": self.entladen_bis,
                 "basis": self._basis,
                 "menge": self.menge, "leistung": self.leistung, "von": self.von.strftime("%H:%M"),
@@ -148,6 +149,7 @@ class Speichersteuerung:
         self.entlade_alt = d.get("entlade_alt")
         self.sperre_aktiv = bool(d.get("sperre_aktiv", False))
         self.sperr_soc = d.get("sperr_soc")
+        self.sperr_roh = d.get("sperr_roh")
         self.methode = d.get("methode") or ("soc" if self.sperre_aktiv else None)
         self.modus_alt = d.get("modus_alt")
         self.netz_alt = d.get("netz_alt")
@@ -398,6 +400,7 @@ class Speichersteuerung:
             self.sperr_soc = wirksam
             return
         if self.methode == "reserve":
+            self.sperr_roh = ziel
             ziel = max(ziel, self.halte.get(ENTLADE_SOC) or 0)
             await client.write_register(RESERVE_SOC, ziel)
             self.sperr_soc = ziel
@@ -432,6 +435,7 @@ class Speichersteuerung:
                             + (" (höchstens 40 %)" if ziel > ENTLADE_SOC_MAX else ""))
             _LOGGER.warning("Reserve-Sperre: Netzladeleistung nicht übernommen, sperre über die Entladegrenze")
             return wirksam
+        self.sperr_roh = ziel
         ziel = max(ziel, self.halte.get(ENTLADE_SOC) or 0)  # darunter verwirft der WR den Wert
         await client.write_register(RESERVE_SOC, ziel)
         self.methode = "reserve"
@@ -466,24 +470,27 @@ class Speichersteuerung:
                 await client.write_register(ENTLADE_SOC, self.sperr_soc)
                 _LOGGER.info("Sperrgrenze erneuert: %s %%", self.sperr_soc)
         else:
-            # Reserve-SOC unter der Entladegrenze nimmt der WR nicht an (getestet 14.12.) -> mitziehen
+            # Reserve-SOC unter der Entladegrenze nimmt der WR nicht an (getestet 14.12.): wirksam ist das Höhere aus
+            # der eigenen Grenze und der aktuellen Entladegrenze – sinkt die Entladegrenze wieder, folgt die Reserve.
             grenze = self.halte.get(ENTLADE_SOC)
-            if grenze is not None and self.sperr_soc is not None and self.sperr_soc < grenze:
-                _LOGGER.info("Reserve-SOC %s %% liegt unter der Entladegrenze %s %% – auf %s %% angehoben",
-                             self.sperr_soc, grenze, grenze)
-                self.sperr_soc = grenze
+            if self.sperr_soc is not None:
+                if self.sperr_roh is None:  # von 0.6.0 übernommen: angehobenen Wert auf das Nötige zurückführen
+                    self.sperr_roh = min(self.sperr_soc, max(ziel, self.entlade_alt or 0))
+                if ziel >= self.sperr_roh + SPERR_SCHRITT or (ziel == obergrenze and ziel > self.sperr_roh):
+                    self.sperr_roh = ziel  # PV hat nachgeladen: eigene Grenze nachziehen
+                wirksam = max(self.sperr_roh, grenze or 0)
+                if wirksam != self.sperr_soc:
+                    _LOGGER.info("Reserve-SOC %s %% -> %s %% (eigene Grenze %s %%, Entladegrenze %s %%)",
+                                 self.sperr_soc, wirksam, self.sperr_roh, grenze)
+                    self.sperr_soc = wirksam
             modus = (await client.read_holding(SPEICHERMODUS, 1))[0]
             if not modus & RESERVE_BIT:
                 await client.write_register(SPEICHERMODUS, modus | RESERVE_BIT)
                 _LOGGER.info("Reserve-Modus war aus – wieder eingeschaltet")
             if (await client.read_holding(RESERVE_NETZ, 1))[0] != RESERVE_NETZ_SPERRE:
                 await client.write_register(RESERVE_NETZ, RESERVE_NETZ_SPERRE)
-            if nachziehen:
-                self.sperr_soc = ziel
             if (await client.read_holding(RESERVE_SOC, 1))[0] != self.sperr_soc:
                 await client.write_register(RESERVE_SOC, self.sperr_soc)
-                if nachziehen:
-                    _LOGGER.info("Reserve-SOC nachgezogen: %s %%", ziel)
 
     async def _freigeben(self, client: SolisModbus) -> None:
         if self.methode == "reserve":
@@ -502,7 +509,7 @@ class Speichersteuerung:
             alt = ENTLADE_SOC_FALLBACK if self.entlade_alt is None else self.entlade_alt
             await client.write_register(ENTLADE_SOC, alt)
         _LOGGER.info("Speicher freigegeben (%s)", self.methode)
-        self.sperre_aktiv, self.sperr_soc, self.entlade_alt = False, None, None
+        self.sperre_aktiv, self.sperr_soc, self.entlade_alt, self.sperr_roh = False, None, None, None
         self.methode, self.modus_alt, self.netz_alt, self.warnung, self._basis = None, None, None, None, None
 
     async def aus(self, client: SolisModbus) -> None:
