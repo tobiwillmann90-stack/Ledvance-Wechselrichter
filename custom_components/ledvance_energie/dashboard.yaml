@@ -359,6 +359,15 @@ views:
       - type: grid
         cards:
           - type: tile
+            entity: switch.energie_steuerung_pausiert
+            name: Steuerung pausiert (App-Werte bleiben)
+            tap_action:
+              action: toggle
+            icon_tap_action:
+              action: toggle
+            grid_options:
+              columns: full
+          - type: tile
             entity: switch.energie_speicher_gesperrt
             name: Speicher gesperrt
             tap_action:
@@ -379,6 +388,19 @@ views:
             entities:
               - entity: number.energie_speicher_entladen_bis
                 name: Speicher entladen bis (0 = aus)
+          - type: entities
+            title: Battery-Reserve (direkt im Wechselrichter)
+            grid_options:
+              columns: full
+            entities:
+              - entity: switch.energie_wr_batterie_reserve
+                name: Battery-Reserve
+              - entity: number.energie_wr_batterie_reserve_soc
+                name: Reserve-SOC
+              - entity: sensor.energie_wr_netzladeleistung_reserve
+                name: Netzladeleistung der Reserve
+              - type: section
+                label: Nur bedienbar, wenn „Speicher gesperrt“ und „Entladen bis“ aus sind oder die Steuerung pausiert ist
           - type: entities
             title: Strom einkaufen
             state_color: true
@@ -444,3 +466,5 @@ views:
                 name: Fernsteuerung (1 = Zwangsladen)
               - entity: sensor.energie_wr_zwangsladeleistung
                 name: Zwangsladeleistung
+              - entity: sensor.energie_wr_netzleistung_zwangsladung
+                name: Netzleistung Zwangsladung (ohne Plan 500 W)

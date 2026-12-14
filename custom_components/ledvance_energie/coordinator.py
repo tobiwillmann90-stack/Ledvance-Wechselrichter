@@ -31,6 +31,7 @@ HALTE_WERTE = {
     "ladegrenze_leistung": (43130, 10), "entladegrenze_leistung": (43131, 10),
     "max_lade_soc": (43010, 1), "entlade_soc_wr": (43011, 1),
     "reserve_soc": (43024, 1), "speichermodus": (43110, 1), "reserve_netzladung": (43394, 10),
+    "zwang_netzleistung": (43027, 10),
 }
 
 # Zähler für das Energie-Dashboard: Schlüssel → (heute, gestern, Gesamtregister in ganzen kWh)
@@ -158,7 +159,15 @@ class LedvanceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         d.update(self.kennung)
         self._ableiten(d)
         st = self.steuerung
-        if self.steuerung_an:
+        if self.steuerung_an and st.pausiert:
+            if st.pause_offen:  # einmal das eigene Laden beenden, danach nichts mehr schreiben
+                try:
+                    await st.pausieren(self.client)
+                    st.pause_offen = False
+                except ModbusError as err:
+                    _LOGGER.warning("Pause: eigenes Laden konnte nicht beendet werden: %s", err)
+                self.speichern_spaeter()
+        elif self.steuerung_an:
             if await st.tick(self.client, dt_util.now(), jetzt_mono, d):
                 self.speichern_spaeter()
         elif st.schreibt:
@@ -167,7 +176,8 @@ class LedvanceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except ModbusError as err:
                 _LOGGER.warning("Steuerung ausgeschaltet, Rücknahme fehlgeschlagen: %s", err)
             self.speichern_spaeter()
-        d["ladeplan"] = st.status_text() if self.steuerung_an else "Steuerung aus"
+        d["ladeplan"] = (("Pausiert – " if st.pausiert else "") + st.status_text()) if self.steuerung_an \
+            else "Steuerung aus"
         h = st.halte
         for key, (addr, faktor) in HALTE_WERTE.items():
             d[key] = h[addr] * faktor if addr in h else None

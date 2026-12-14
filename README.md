@@ -77,6 +77,21 @@ So funktioniert es im Wechselrichter:
   - Solange dieses Erholungsladen läuft, nimmt er den Zwangsladebefehl zwar an, setzt ihn aber nicht um.
 - Die betroffenen Einstellungen des Wechselrichters sind als Diagnose-Sensoren sichtbar („WR …“).
 
+## Laden unter der Entladegrenze (Erholungsladen)
+
+Liegt der Ladestand unter der Entladegrenze, ignoriert der LHT-HV-10K F2 den Ladebefehl und auch das Netzladen der Reserve. Er lädt dann nur mit seiner eigenen Zwangsladung, deren Leistung die „Maximale Netzleistung beim Zwangsaufladen“ (Register 43027) begrenzt – getestet: 1000 W → ~950 W, 10 kW → 9,7 kW. Steht sie still, stößt das Einschalten von Peak-Shaving sie an.
+
+Deshalb gilt seit 0.6.0:
+
+- Während eines Ladeplans steht 43027 auf der Plan-Leistung. Greift der Ladebefehl nicht (unter der Entladegrenze oder nach 2 min deutlich zu wenig), schaltet die Integration zusätzlich Peak-Shaving ein und stößt es bei Bedarf neu an.
+- Ohne Ladeplan steht 43027 auf **500 W**; selbst eingeschaltetes Peak-Shaving wird wieder ausgeschaltet.
+- Der Reserve-SOC wird nie unter die Entladegrenze gesetzt (das verwirft der Wechselrichter).
+
+## Steuerung pausieren und Battery-Reserve direkt
+
+- **Steuerung pausiert**: Die Integration schreibt nichts mehr, in der App eingestellte Werte bleiben. Beim Pausieren beendet sie nur ihr eigenes Laden (Ladebefehl aus, eigenes Peak-Shaving aus, Zwangsladung 500 W). Sperre, „Entladen bis“ und Ladepläne wirken erst wieder nach dem Fortsetzen.
+- **WR Batterie-Reserve** (Schalter) und **WR Batterie-Reserve SOC** (Schieberegler) stellen die Battery-Reserve direkt im Wechselrichter ein. Bedienbar, wenn „Speicher gesperrt“ und „Entladen bis“ aus sind oder die Steuerung pausiert ist – sonst würde die Steuerung sie zurücksetzen. Liegt der Reserve-SOC über dem Ladestand, lädt der Wechselrichter mit der Netzladeleistung der Reserve aus dem Netz nach.
+
 ## Zu- und abgeschaltete Türme
 
 Der Ladezustand vom BMS bezieht sich nur auf die eingeschalteten Türme. Damit Inhalt, „nutzbar“ und Restzeit stimmen, erkennt die Integration die Zahl der aktiven Türme selbst:

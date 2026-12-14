@@ -28,6 +28,18 @@ class SteuerEntity(CoordinatorEntity[LedvanceCoordinator]):
                 "Die Speichersteuerung ist ausgeschaltet. Einschalten unter Einstellungen → Geräte & Dienste → "
                 "LEDVANCE Energie → Konfigurieren → „Speichersteuerung erlauben“.")
 
+    def _pruefe_nicht_pausiert(self) -> None:
+        if self.st.pausiert:
+            raise HomeAssistantError("Die Steuerung ist pausiert – erst „Steuerung pausiert“ ausschalten.")
+
+    def _pruefe_direkt(self) -> None:
+        """Direkte Bedienung der Battery-Reserve: Schreiben erlaubt, Reserve nicht gerade von uns gesteuert."""
+        self._pruefe()
+        if self.st.sperre_aktiv and not self.st.pausiert:
+            raise HomeAssistantError(
+                "Die Battery-Reserve wird gerade von „Speicher gesperrt“ bzw. „Speicher entladen bis“ gesteuert und "
+                "würde zurückgesetzt. Erst diese ausschalten oder „Steuerung pausiert“ einschalten.")
+
     async def _uebernehmen(self) -> None:
         """Änderung speichern und sofort abarbeiten (nicht erst beim nächsten Abruf)."""
         self.coordinator.speichern_spaeter()

@@ -14,10 +14,21 @@ Schreibt nur, wenn die Steuerung in den Einstellungen eingeschaltet ist.
   wieder oberhalb Entlade-SOC + Überentladungs-Hysterese (am WR einstellbar, z. B. 5 %).
   Live getestet am LHT-HV-10K F2: 43131 (Entladeleistungsgrenze) wirkt nicht, 43011 wirkt sofort.
   Die Sperre bleibt bewusst über Neustarts bestehen (die Energie soll gehalten werden).
+* Erholungsladen: Liegt der Ladestand unter der Entladegrenze (43011), ignoriert der WR den Fernsteuerbefehl und
+  auch das Netzladen der Reserve. Er lädt dann nur mit seiner eigenen Zwangsladung, deren Leistung 43027
+  („Maximale Netzleistung beim Zwangsaufladen“, 10 W je Einheit) begrenzt. Getestet 14.12.: 1000 W -> ~950 W,
+  10 kW -> 9,7 kW. Steht die Zwangsladung still, stößt das Einschalten von Peak-Shaving (43110 Bit 8) sie an.
+  Während eines Ladeplans steht 43027 deshalb auf der Plan-Leistung; greift der Fernsteuerbefehl nicht (unter der
+  Entladegrenze oder nach dem Anlauf deutlich zu wenig), wird zusätzlich Peak-Shaving eingeschaltet und bei
+  Bedarf aus/ein neu angestoßen. Ohne Ladeplan steht 43027 auf ZWANG_RUHE (500 W), Peak-Shaving nur, wenn es
+  von uns kam, wird wieder ausgeschaltet.
+* Pause: schreibt gar nichts mehr (Werte aus der App bleiben). Beim Pausieren wird nur das eigene Laden beendet
+  (Fernsteuerbefehl aus, eigenes Peak-Shaving aus, 43027 auf 500 W).
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, time, timedelta
 from typing import Any
@@ -44,9 +55,14 @@ RESERVE_NETZ_SPERRE = 30   # während der Sperre: Netzladeleistung aufs Minimum 
 PRUEF_ANLAUF = 120         # s nach Ladebeginn, bevor die Ladeleistung geprüft wird
 PRUEF_DAUER = 180          # s mit zu wenig Ladeleistung, bis gewarnt wird
 PRUEF_ANTEIL = 0.3         # „zu wenig“: unter 30 % der bestellten Leistung
+ZWANG_NETZ = 43027         # max. Netzleistung der WR-eigenen Zwangsladung (auch Erholungsladen), 10 W je Einheit
+ZWANG_RUHE = 50            # ohne Ladeplan: 500 W
+ZWANG_MAX = 1000           # 10 kW
+PEAK_BIT = 1 << 8          # 43110 Bit 8 = Peak-Shaving (stößt die Zwangsladung an)
+PEAK_ANSTOSS = 120         # s: lädt es mit Peak-Shaving so lange nicht, einmal aus/ein
 
 # Haltewerte zum Mitlesen (Diagnose): Block 43128–43137, 43282, 43010–43011
-HALTE_BLOECKE = [(43128, 10), (43282, 1), (43010, 2), (43024, 1), (43110, 1), (43394, 1)]
+HALTE_BLOECKE = [(43128, 10), (43282, 1), (43010, 2), (43024, 1), (43027, 1), (43110, 1), (43394, 1)]
 
 STATUS_TEXT = {
     None: "Kein Ladeplan",
@@ -108,6 +124,13 @@ class Speichersteuerung:
         self._letzter_tick: float | None = None
         self._laden_seit: float | None = None   # Beginn des Zwangsladens (für die Plausibilitätsprüfung)
         self._zu_wenig = 0.0                    # s, die der Akku deutlich weniger lädt als bestellt
+        self.pausiert = False                   # schreibt nichts (Werte aus der App bleiben)
+        self.pause_offen = False                # beim Pausieren einmal das eigene Laden beenden
+        self.peak_gesetzt = False               # Peak-Shaving wurde von uns eingeschaltet
+        self.weg: str | None = None             # womit gerade geladen wird (Anzeige)
+        self._zwang_an = False                  # 43027 steht auf der Plan-Leistung
+        self._zwang_pruef = -1e9
+        self._peak_zeit = 0.0
 
     # ------------------------------------------------------------------ Speichern
     def als_dict(self) -> dict[str, Any]:
@@ -116,7 +139,8 @@ class Speichersteuerung:
                 "netz_alt": self.netz_alt, "warnung": self.warnung, "entladen_bis": self.entladen_bis,
                 "basis": self._basis,
                 "menge": self.menge, "leistung": self.leistung, "von": self.von.strftime("%H:%M"),
-                "bis": self.bis.strftime("%H:%M"), "plan": self.plan}
+                "bis": self.bis.strftime("%H:%M"), "plan": self.plan, "pausiert": self.pausiert,
+                "peak_gesetzt": self.peak_gesetzt, "zwang_an": self._zwang_an}
 
     def laden(self, d: dict[str, Any] | None) -> None:
         d = d or {}
@@ -135,6 +159,9 @@ class Speichersteuerung:
         self.von = _t(d.get("von"), self.von)
         self.bis = _t(d.get("bis"), self.bis)
         self.plan = d.get("plan")
+        self.pausiert = bool(d.get("pausiert", False))
+        self.peak_gesetzt = bool(d.get("peak_gesetzt", False))
+        self._zwang_an = bool(d.get("zwang_an", False))
 
     # ------------------------------------------------------------------ Bedienung
     def planen(self, jetzt: datetime) -> dict[str, Any]:
@@ -200,6 +227,7 @@ class Speichersteuerung:
             geaendert = True
         try:
             await self._laden_setzen(client, soll_laden, mono)
+            await self._zwang_setzen(client, soll_laden, mono, d)
             await self._sperre_setzen(client, self.gesperrt, mono, d.get("soc"), self.entladen_bis)
             self.fehler = None
         except ModbusError as err:
@@ -228,7 +256,8 @@ class Speichersteuerung:
                 return True
             return False
         if self._zu_wenig >= PRUEF_DAUER and not p.get("warnung"):
-            p["warnung"] = f"Wechselrichter lädt nur {ist:.0f} W statt {soll:.0f} W"
+            p["warnung"] = f"Wechselrichter lädt nur {ist:.0f} W statt {soll:.0f} W" + (
+                " (trotz Zwangsladung über Peak-Shaving)" if self.peak_gesetzt else "")
             _LOGGER.warning("Ladeplan: %s (Erholungsladen nach Erreichen der Entladegrenze?)", p["warnung"])
             return True
         return False
@@ -240,6 +269,76 @@ class Speichersteuerung:
         if self.plan["geladen"] > 0.05:
             self.gesperrt = True  # gekaufte Energie halten, bis von Hand freigegeben
         return True
+
+    async def _peak(self, client: SolisModbus, an: bool) -> bool:
+        """Peak-Shaving-Bit setzen/löschen. Ergebnis: True, wenn sich etwas geändert hat."""
+        modus = (await client.read_holding(SPEICHERMODUS, 1))[0]
+        neu = modus | PEAK_BIT if an else modus & ~PEAK_BIT
+        if neu == modus:
+            return False
+        await client.write_register(SPEICHERMODUS, neu)
+        self.halte[SPEICHERMODUS] = neu
+        return True
+
+    async def _zwang_ruhe(self, client: SolisModbus) -> None:
+        """Eigenes Laden über die Zwangsladung beenden: Peak-Shaving (nur unseres) aus, 43027 auf 500 W."""
+        if self.peak_gesetzt:
+            await self._peak(client, False)
+            self.peak_gesetzt = False
+            _LOGGER.info("Peak-Shaving wieder aus")
+        await client.write_register(ZWANG_NETZ, ZWANG_RUHE)
+        self.halte[ZWANG_NETZ] = ZWANG_RUHE
+        self._zwang_an = False
+        self.weg = None
+
+    async def _zwang_setzen(self, client: SolisModbus, an: bool, mono: float, d: dict[str, Any]) -> None:
+        """Zwangsladung des WR (greift auch im Erholungsladen unter der Entladegrenze) passend zum Ladeplan."""
+        if not an:
+            if self._zwang_an or self.peak_gesetzt:
+                await self._zwang_ruhe(client)
+                self._zwang_pruef = mono
+            elif mono - self._zwang_pruef >= ERNEUERN_S:
+                self._zwang_pruef = mono
+                ist = self.halte.get(ZWANG_NETZ)
+                if ist is not None and ist != ZWANG_RUHE:
+                    await client.write_register(ZWANG_NETZ, ZWANG_RUHE)
+                    self.halte[ZWANG_NETZ] = ZWANG_RUHE
+                    _LOGGER.info("Zwangsladeleistung %s W -> %s W (kein Ladeplan)", ist * 10, ZWANG_RUHE * 10)
+            return
+        p = self.plan or {}
+        soll_w = float(p.get("kw", self.leistung)) * 1000
+        w = max(ZWANG_RUHE, min(ZWANG_MAX, int(round(soll_w / 10))))
+        if not self._zwang_an or (mono - self._zwang_pruef >= ERNEUERN_S and self.halte.get(ZWANG_NETZ) != w):
+            await client.write_register(ZWANG_NETZ, w)
+            self.halte[ZWANG_NETZ] = w
+            self._zwang_an = True
+            self._zwang_pruef = mono
+        soc, grenze, ist = d.get("soc"), self.halte.get(ENTLADE_SOC), d.get("akku_laden")
+        unter = soc is not None and grenze is not None and soc < grenze
+        schwach = (ist is not None and self._laden_seit is not None and mono - self._laden_seit >= PRUEF_ANLAUF
+                   and ist < PRUEF_ANTEIL * soll_w)
+        if not self.peak_gesetzt and (unter or schwach):
+            if await self._peak(client, True):
+                self.peak_gesetzt = True
+                _LOGGER.info("Ladeplan: %s – Zwangsladung über Peak-Shaving mit %s W",
+                             "unter der Entladegrenze" if unter else "Fernsteuerbefehl greift nicht", w * 10)
+            self._peak_zeit = mono
+        elif self.peak_gesetzt and mono - self._peak_zeit >= PEAK_ANSTOSS and ist is not None \
+                and ist < PRUEF_ANTEIL * soll_w:
+            await self._peak(client, False)
+            await asyncio.sleep(3)
+            await self._peak(client, True)
+            self._peak_zeit = mono
+            _LOGGER.info("Ladeplan: Zwangsladung lädt nicht – Peak-Shaving neu angestoßen")
+        self.weg = "Zwangsladung (Peak-Shaving)" if self.peak_gesetzt else "Fernsteuerbefehl"
+
+    async def pausieren(self, client: SolisModbus) -> None:
+        """Pause: eigenes Laden beenden, danach nichts mehr schreiben."""
+        if self.plan and self.plan.get("status") == "laedt":
+            self.plan["status"] = "abgebrochen"
+            self.plan["grund"] = "Steuerung pausiert"
+        await self._laden_setzen(client, False, 0.0)
+        await self._zwang_ruhe(client)
 
     async def _laden_setzen(self, client: SolisModbus, an: bool, mono: float) -> None:
         if an:
@@ -299,6 +398,7 @@ class Speichersteuerung:
             self.sperr_soc = wirksam
             return
         if self.methode == "reserve":
+            ziel = max(ziel, self.halte.get(ENTLADE_SOC) or 0)
             await client.write_register(RESERVE_SOC, ziel)
             self.sperr_soc = ziel
         else:  # Rückfall über 43011 (höchstens 40 %)
@@ -332,6 +432,7 @@ class Speichersteuerung:
                             + (" (höchstens 40 %)" if ziel > ENTLADE_SOC_MAX else ""))
             _LOGGER.warning("Reserve-Sperre: Netzladeleistung nicht übernommen, sperre über die Entladegrenze")
             return wirksam
+        ziel = max(ziel, self.halte.get(ENTLADE_SOC) or 0)  # darunter verwirft der WR den Wert
         await client.write_register(RESERVE_SOC, ziel)
         self.methode = "reserve"
         self.warnung = None
@@ -365,6 +466,12 @@ class Speichersteuerung:
                 await client.write_register(ENTLADE_SOC, self.sperr_soc)
                 _LOGGER.info("Sperrgrenze erneuert: %s %%", self.sperr_soc)
         else:
+            # Reserve-SOC unter der Entladegrenze nimmt der WR nicht an (getestet 14.12.) -> mitziehen
+            grenze = self.halte.get(ENTLADE_SOC)
+            if grenze is not None and self.sperr_soc is not None and self.sperr_soc < grenze:
+                _LOGGER.info("Reserve-SOC %s %% liegt unter der Entladegrenze %s %% – auf %s %% angehoben",
+                             self.sperr_soc, grenze, grenze)
+                self.sperr_soc = grenze
             modus = (await client.read_holding(SPEICHERMODUS, 1))[0]
             if not modus & RESERVE_BIT:
                 await client.write_register(SPEICHERMODUS, modus | RESERVE_BIT)
@@ -388,7 +495,8 @@ class Speichersteuerung:
             modus = (await client.read_holding(SPEICHERMODUS, 1))[0]
             # Das Reserve-Bit immer löschen – auch wenn es vorher an war: Mit dem hochgezogenen Reserve-SOC
             # würde der WR sonst bei sinkendem Ladestand aus dem Netz nachladen.
-            ziel = (self.modus_alt if self.modus_alt is not None else modus) & ~RESERVE_BIT
+            ziel = ((self.modus_alt if self.modus_alt is not None else modus) & ~RESERVE_BIT & ~PEAK_BIT) \
+                | (modus & PEAK_BIT)
             await client.write_register(SPEICHERMODUS, ziel)
         else:
             alt = ENTLADE_SOC_FALLBACK if self.entlade_alt is None else self.entlade_alt
@@ -402,11 +510,13 @@ class Speichersteuerung:
         self.abbrechen()
         self.gesperrt = False
         await self._laden_setzen(client, False, 0.0)
+        if self._zwang_an or self.peak_gesetzt:
+            await self._zwang_ruhe(client)
         await self._sperre_setzen(client, False, 0.0, None, 0)   # „Entladen bis“ bleibt gespeichert, wirkt aber nicht
 
     @property
     def schreibt(self) -> bool:
-        return self._laden_aktiv or self.sperre_aktiv
+        return self._laden_aktiv or self.sperre_aktiv or self._zwang_an or self.peak_gesetzt
 
     async def stopp(self, client: SolisModbus) -> None:
         """Beim Entladen der Integration: Zwangsladen beenden (die Sperre bleibt)."""
@@ -417,3 +527,9 @@ class Speichersteuerung:
                 _LOGGER.warning("Zwangsladen konnte nicht beendet werden (endet nach %s min von selbst): %s",
                                 RC_TIMEOUT_MIN, err)
             self._laden_aktiv = False
+        if self._zwang_an or self.peak_gesetzt:
+            # sonst lädt der WR im Erholungsladen ohne HA mit der Plan-Leistung weiter
+            try:
+                await self._zwang_ruhe(client)
+            except ModbusError as err:
+                _LOGGER.warning("Zwangsladeleistung/Peak-Shaving konnten nicht zurückgesetzt werden: %s", err)

@@ -25,6 +25,9 @@ STEUER_ENTITAETEN = {
     "bis": ("time", "Laden bis"),
     "planen": ("button", "Laden planen"),
     "abbrechen": ("button", "Ladeplan abbrechen"),
+    "pause": ("switch", "Steuerung pausiert"),
+    "reserve": ("switch", "WR Batterie-Reserve"),
+    "reserve_soc": ("number", "WR Batterie-Reserve SOC"),
 }
 
 DEFAULT_PORT = 502

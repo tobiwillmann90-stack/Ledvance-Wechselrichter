@@ -5,15 +5,18 @@ from __future__ import annotations
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, MAX_LADELEISTUNG
+from .modbus import ModbusError
 from .steuer_entity import SteuerEntity
+from .steuerung import ENTLADE_SOC, RESERVE_BIT, RESERVE_SOC, SPEICHERMODUS
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
     c = hass.data[DOMAIN][entry.entry_id]
-    add([Menge(c, "menge"), Leistung(c, "leistung"), EntladenBis(c, "entladen_bis")])
+    add([Menge(c, "menge"), Leistung(c, "leistung"), EntladenBis(c, "entladen_bis"), ReserveSoc(c, "reserve_soc")])
 
 
 class Menge(SteuerEntity, NumberEntity):
@@ -69,5 +72,45 @@ class EntladenBis(SteuerEntity, NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         if value:
             self._pruefe()
+            self._pruefe_nicht_pausiert()
         self.st.entladen_bis = int(value)
         await self._uebernehmen()
+
+
+class ReserveSoc(SteuerEntity, NumberEntity):
+    """Reserve-SOC der Battery-Reserve (43024) direkt einstellen. Nicht unter der Entladegrenze (verwirft der WR).
+    Liegt er über dem Ladestand, lädt der WR mit der Netzladeleistung der Reserve aus dem Netz nach."""
+
+    _attr_icon = "mdi:battery-lock"
+    _attr_native_unit_of_measurement = "%"
+    _attr_native_max_value = 100
+    _attr_native_step = 1
+    _attr_mode = NumberMode.SLIDER
+
+    @property
+    def native_min_value(self) -> float:
+        return float(self.st.halte.get(ENTLADE_SOC) or 5)
+
+    @property
+    def native_value(self) -> float | None:
+        return self.st.halte.get(RESERVE_SOC)
+
+    async def async_set_native_value(self, value: float) -> None:
+        self._pruefe_direkt()
+        ziel = int(value)
+        grenze = self.st.halte.get(ENTLADE_SOC)
+        if grenze is not None and ziel < grenze:
+            raise HomeAssistantError(f"Nicht unter der Entladegrenze ({grenze} %) – das nimmt der Wechselrichter nicht an.")
+        c = self.coordinator.client
+        try:
+            m = (await c.read_holding(SPEICHERMODUS, 1))[0]
+            if not m & RESERVE_BIT:
+                raise HomeAssistantError("Erst die Battery-Reserve einschalten – vorher nimmt der Wechselrichter den Wert nicht an.")
+            await c.write_register(RESERVE_SOC, ziel)
+            ist = (await c.read_holding(RESERVE_SOC, 1))[0]
+        except ModbusError as err:
+            raise HomeAssistantError(f"Schreiben fehlgeschlagen: {err}") from err
+        self.st.halte[RESERVE_SOC] = ist
+        self.async_write_ha_state()
+        if ist != ziel:
+            raise HomeAssistantError(f"Der Wechselrichter hat {ziel} % nicht übernommen (steht auf {ist} %).")

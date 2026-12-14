@@ -107,6 +107,7 @@ SENSOREN = [
     S("reserve_soc", "WR Reserve-SOC", "%", None, None, "mdi:battery-lock", cat=DIAG),
     S("speichermodus", "WR Speichermodus", None, None, None, "mdi:cog", cat=DIAG),
     S("reserve_netzladung", "WR Netzladeleistung Reserve", "W", DC.POWER, None, "mdi:transmission-tower-import", cat=DIAG),
+    S("zwang_netzleistung", "WR Netzleistung Zwangsladung", "W", DC.POWER, None, "mdi:transmission-tower-import", cat=DIAG),
     S("pv_heute", "PV heute", "kWh", DC.ENERGY, SC.TOTAL, "mdi:solar-power", 1),
     S("verbrauch_heute", "Verbrauch heute", "kWh", DC.ENERGY, SC.TOTAL, "mdi:home-lightning-bolt", 1),
     S("bezug_heute", "Netzbezug heute", "kWh", DC.ENERGY, SC.TOTAL, "mdi:transmission-tower-import", 1),
