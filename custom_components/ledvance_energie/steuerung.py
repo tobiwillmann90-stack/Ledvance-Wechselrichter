@@ -320,9 +320,6 @@ class Speichersteuerung:
         if not self.peak_gesetzt and (unter or schwach):
             if await self._peak(client, True):
                 self.peak_gesetzt = True
-                # Beim Einschalten von Peak-Shaving setzt der WR 43027 selbst auf 3000 W -> sofort zurück
-                await client.write_register(ZWANG_NETZ, w)
-                self.halte[ZWANG_NETZ] = w
                 _LOGGER.info("Ladeplan: %s – Zwangsladung über Peak-Shaving mit %s W",
                              "unter der Entladegrenze" if unter else "Fernsteuerbefehl greift nicht", w * 10)
             self._peak_zeit = mono
@@ -331,8 +328,6 @@ class Speichersteuerung:
             await self._peak(client, False)
             await asyncio.sleep(3)
             await self._peak(client, True)
-            await client.write_register(ZWANG_NETZ, w)
-            self.halte[ZWANG_NETZ] = w
             self._peak_zeit = mono
             _LOGGER.info("Ladeplan: Zwangsladung lädt nicht – Peak-Shaving neu angestoßen")
         self.weg = "Zwangsladung (Peak-Shaving)" if self.peak_gesetzt else "Fernsteuerbefehl"
