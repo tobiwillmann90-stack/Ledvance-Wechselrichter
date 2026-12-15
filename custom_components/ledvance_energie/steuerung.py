@@ -60,6 +60,7 @@ ZWANG_RUHE = 50            # ohne Ladeplan: 500 W
 ZWANG_MAX = 1000           # 10 kW
 PEAK_BIT = 1 << 8          # 43110 Bit 8 = Peak-Shaving (stößt die Zwangsladung an)
 PEAK_ANSTOSS = 120         # s: lädt es mit Peak-Shaving so lange nicht, einmal aus/ein
+BMS_NULL_S = 300           # s: so lange Ladestromgrenze 0 A -> Plan beenden (z. B. ein Turm voll)
 
 # Haltewerte zum Mitlesen (Diagnose): Block 43128–43137, 43282, 43010–43011
 HALTE_BLOECKE = [(43128, 10), (43282, 1), (43010, 2), (43024, 1), (43027, 1), (43110, 1), (43394, 1)]
@@ -132,6 +133,7 @@ class Speichersteuerung:
         self._zwang_an = False                  # 43027 steht auf der Plan-Leistung
         self._zwang_pruef = -1e9
         self._peak_zeit = 0.0
+        self._bms_null_seit: float | None = None
 
     # ------------------------------------------------------------------ Speichern
     def als_dict(self) -> dict[str, Any]:
@@ -222,6 +224,9 @@ class Speichersteuerung:
                     geaendert |= self._fertig("Ziel erreicht")
                 elif soc is not None and soc >= 100:
                     geaendert |= self._fertig("Speicher voll")
+                elif self._bms_sperrt(d.get("bms_ladegrenze"), mono):
+                    # z. B. ein Turm hat die obere Spannungsgrenze erreicht: weiter Anstoßen bringt nichts
+                    geaendert |= self._fertig("BMS lässt nicht mehr laden (Ladestromgrenze 0 A)")
                 else:
                     soll_laden = True
                     geaendert |= self._pruefe_leistung(p, d.get("akku_laden"), mono, dt)
@@ -236,6 +241,14 @@ class Speichersteuerung:
             self.fehler = str(err)
             _LOGGER.warning("Speichersteuerung: Schreiben fehlgeschlagen: %s", err)
         return geaendert
+
+    def _bms_sperrt(self, grenze: float | None, mono: float) -> bool:
+        if grenze is None or grenze > 0:
+            self._bms_null_seit = None
+            return False
+        if self._bms_null_seit is None:
+            self._bms_null_seit = mono
+        return mono - self._bms_null_seit >= BMS_NULL_S
 
     def _pruefe_leistung(self, p: dict[str, Any], ist: float | None, mono: float, dt: float) -> bool:
         """Lädt der Akku nach dem Anlauf über PRUEF_DAUER deutlich weniger als bestellt, Warnung im Plan vermerken.
