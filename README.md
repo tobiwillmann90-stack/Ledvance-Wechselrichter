@@ -92,6 +92,10 @@ Deshalb gilt seit 0.6.0:
 - **Steuerung pausiert**: Die Integration schreibt nichts mehr, in der App eingestellte Werte bleiben. Beim Pausieren beendet sie nur ihr eigenes Laden (Ladebefehl aus, eigenes Peak-Shaving aus, Zwangsladung 500 W). Sperre, „Entladen bis“ und Ladepläne wirken erst wieder nach dem Fortsetzen.
 - **WR Batterie-Reserve** (Schalter) und **WR Batterie-Reserve SOC** (Schieberegler) stellen die Battery-Reserve direkt im Wechselrichter ein. Bedienbar, wenn „Speicher gesperrt“ und „Entladen bis“ aus sind oder die Steuerung pausiert ist – sonst würde die Steuerung sie zurücksetzen. Liegt der Reserve-SOC über dem Ladestand, lädt der Wechselrichter mit der Netzladeleistung der Reserve aus dem Netz nach.
 
+## Batterie heilen
+
+**WR Batterie heilen** (Schalter, 43110 Bit 10) und **WR Batterie Heilung SOC** (Schieberegler, 43482) entsprechen „Schalter zum Heilen der Batterie“ und „Batterie Heilung SOC“ in der App: Der Wechselrichter lädt langsam bis zum eingestellten Ladestand, damit sich Türme und Zellen angleichen. Die Steuerung verändert beides nicht.
+
 ## Zu- und abgeschaltete Türme
 
 Der Ladezustand vom BMS bezieht sich nur auf die eingeschalteten Türme. Damit Inhalt, „nutzbar“ und Restzeit stimmen, erkennt die Integration die Zahl der aktiven Türme selbst:

@@ -28,6 +28,8 @@ STEUER_ENTITAETEN = {
     "pause": ("switch", "Steuerung pausiert"),
     "reserve": ("switch", "WR Batterie-Reserve"),
     "reserve_soc": ("number", "WR Batterie-Reserve SOC"),
+    "heilen": ("switch", "WR Batterie heilen"),
+    "heil_soc": ("number", "WR Batterie Heilung SOC"),
 }
 
 DEFAULT_PORT = 502

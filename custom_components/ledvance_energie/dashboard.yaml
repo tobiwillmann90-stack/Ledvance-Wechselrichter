@@ -402,6 +402,17 @@ views:
               - type: section
                 label: Nur bedienbar, wenn „Speicher gesperrt“ und „Entladen bis“ aus sind oder die Steuerung pausiert ist
           - type: entities
+            title: Batterie heilen (Zellausgleich)
+            grid_options:
+              columns: full
+            entities:
+              - entity: switch.energie_wr_batterie_heilen
+                name: Batterie heilen
+              - entity: number.energie_wr_batterie_heilung_soc
+                name: Heilung bis
+              - type: section
+                label: Lädt langsam bis zum eingestellten Ladestand, damit sich Türme und Zellen angleichen
+          - type: entities
             title: Strom einkaufen
             state_color: true
             grid_options:

@@ -11,12 +11,13 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import DOMAIN
 from .modbus import ModbusError
 from .steuer_entity import SteuerEntity
-from .steuerung import RESERVE_BIT, SPEICHERMODUS
+from .steuerung import HEIL_BIT, RESERVE_BIT, SPEICHERMODUS
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
     c = hass.data[DOMAIN][entry.entry_id]
-    add([SperreSchalter(c, "gesperrt"), PauseSchalter(c, "pause"), ReserveSchalter(c, "reserve")])
+    add([SperreSchalter(c, "gesperrt"), PauseSchalter(c, "pause"), ReserveSchalter(c, "reserve"),
+         HeilenSchalter(c, "heilen")])
 
 
 class SperreSchalter(SteuerEntity, SwitchEntity):
@@ -97,6 +98,40 @@ class ReserveSchalter(SteuerEntity, SwitchEntity):
         if bool(ist & RESERVE_BIT) != an:
             raise HomeAssistantError("Der Wechselrichter hat die Einstellung nicht übernommen.")
         self.async_write_ha_state()
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._setzen(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._setzen(False)
+
+
+class HeilenSchalter(SteuerEntity, SwitchEntity):
+    """„Batterie heilen“ des Wechselrichters (43110 Bit 10): lädt langsam bis zum Heilungs-SOC, damit sich Türme und
+    Zellen angleichen. Wird von der Steuerung nicht verändert."""
+
+    _attr_icon = "mdi:battery-heart"
+
+    @property
+    def is_on(self) -> bool | None:
+        m = self.st.halte.get(SPEICHERMODUS)
+        return None if m is None else bool(m & HEIL_BIT)
+
+    async def _setzen(self, an: bool) -> None:
+        self._pruefe()
+        c = self.coordinator.client
+        try:
+            m = (await c.read_holding(SPEICHERMODUS, 1))[0]
+            neu = m | HEIL_BIT if an else m & ~HEIL_BIT
+            if neu != m:
+                await c.write_register(SPEICHERMODUS, neu)
+            ist = (await c.read_holding(SPEICHERMODUS, 1))[0]
+        except ModbusError as err:
+            raise HomeAssistantError(f"Schreiben fehlgeschlagen: {err}") from err
+        self.st.halte[SPEICHERMODUS] = ist
+        self.async_write_ha_state()
+        if bool(ist & HEIL_BIT) != an:
+            raise HomeAssistantError("Der Wechselrichter hat die Einstellung nicht übernommen.")
 
     async def async_turn_on(self, **kwargs) -> None:
         await self._setzen(True)

@@ -59,11 +59,14 @@ ZWANG_NETZ = 43027         # max. Netzleistung der WR-eigenen Zwangsladung (auch
 ZWANG_RUHE = 50            # ohne Ladeplan: 500 W
 ZWANG_MAX = 1000           # 10 kW
 PEAK_BIT = 1 << 8          # 43110 Bit 8 = Peak-Shaving (stößt die Zwangsladung an)
+HEIL_BIT = 1 << 10         # 43110 Bit 10 = Batterie heilen (langsam bis zum Heilungs-SOC, Zellausgleich)
+HEIL_SOC = 43482           # Batterie Heilung SOC (%)
 PEAK_ANSTOSS = 120         # s: lädt es mit Peak-Shaving so lange nicht, einmal aus/ein
 BMS_NULL_S = 300           # s: so lange Ladestromgrenze 0 A -> Plan beenden (z. B. ein Turm voll)
 
 # Haltewerte zum Mitlesen (Diagnose): Block 43128–43137, 43282, 43010–43011
-HALTE_BLOECKE = [(43128, 10), (43282, 1), (43010, 2), (43024, 1), (43027, 1), (43110, 1), (43394, 1)]
+HALTE_BLOECKE = [(43128, 10), (43282, 1), (43010, 2), (43024, 1), (43027, 1), (43110, 1), (43394, 1),
+                 (HEIL_SOC, 1)]
 
 STATUS_TEXT = {
     None: "Kein Ladeplan",
@@ -515,8 +518,8 @@ class Speichersteuerung:
             modus = (await client.read_holding(SPEICHERMODUS, 1))[0]
             # Das Reserve-Bit immer löschen – auch wenn es vorher an war: Mit dem hochgezogenen Reserve-SOC
             # würde der WR sonst bei sinkendem Ladestand aus dem Netz nachladen.
-            ziel = ((self.modus_alt if self.modus_alt is not None else modus) & ~RESERVE_BIT & ~PEAK_BIT) \
-                | (modus & PEAK_BIT)
+            # nur das Reserve-Bit löschen; was sonst gerade gesetzt ist (Peak-Shaving, Heilen …) bleibt
+            ziel = modus & ~RESERVE_BIT
             await client.write_register(SPEICHERMODUS, ziel)
         else:
             alt = ENTLADE_SOC_FALLBACK if self.entlade_alt is None else self.entlade_alt

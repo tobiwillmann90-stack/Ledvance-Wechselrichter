@@ -11,12 +11,13 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import DOMAIN, MAX_LADELEISTUNG
 from .modbus import ModbusError
 from .steuer_entity import SteuerEntity
-from .steuerung import ENTLADE_SOC, RESERVE_BIT, RESERVE_SOC, SPEICHERMODUS
+from .steuerung import ENTLADE_SOC, HEIL_SOC, RESERVE_BIT, RESERVE_SOC, SPEICHERMODUS
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
     c = hass.data[DOMAIN][entry.entry_id]
-    add([Menge(c, "menge"), Leistung(c, "leistung"), EntladenBis(c, "entladen_bis"), ReserveSoc(c, "reserve_soc")])
+    add([Menge(c, "menge"), Leistung(c, "leistung"), EntladenBis(c, "entladen_bis"), ReserveSoc(c, "reserve_soc"),
+         HeilSoc(c, "heil_soc")])
 
 
 class Menge(SteuerEntity, NumberEntity):
@@ -111,6 +112,35 @@ class ReserveSoc(SteuerEntity, NumberEntity):
         except ModbusError as err:
             raise HomeAssistantError(f"Schreiben fehlgeschlagen: {err}") from err
         self.st.halte[RESERVE_SOC] = ist
+        self.async_write_ha_state()
+        if ist != ziel:
+            raise HomeAssistantError(f"Der Wechselrichter hat {ziel} % nicht übernommen (steht auf {ist} %).")
+
+
+class HeilSoc(SteuerEntity, NumberEntity):
+    """Ziel-Ladestand für „Batterie heilen“ (43482)."""
+
+    _attr_icon = "mdi:battery-arrow-up"
+    _attr_native_unit_of_measurement = "%"
+    _attr_native_min_value = 50
+    _attr_native_max_value = 100
+    _attr_native_step = 1
+    _attr_mode = NumberMode.SLIDER
+
+    @property
+    def native_value(self) -> float | None:
+        return self.st.halte.get(HEIL_SOC)
+
+    async def async_set_native_value(self, value: float) -> None:
+        self._pruefe()
+        ziel = int(value)
+        c = self.coordinator.client
+        try:
+            await c.write_register(HEIL_SOC, ziel)
+            ist = (await c.read_holding(HEIL_SOC, 1))[0]
+        except ModbusError as err:
+            raise HomeAssistantError(f"Schreiben fehlgeschlagen: {err}") from err
+        self.st.halte[HEIL_SOC] = ist
         self.async_write_ha_state()
         if ist != ziel:
             raise HomeAssistantError(f"Der Wechselrichter hat {ziel} % nicht übernommen (steht auf {ist} %).")
